@@ -25,10 +25,8 @@ export default function AdminLogin() {
 
   useEffect(() => {
     const savedEmail = localStorage.getItem('admin_email');
-    const savedPass = localStorage.getItem('admin_password') || "";
     if (savedEmail) {
       setEmail(savedEmail);
-      setPassword(savedPass);
       setRememberMe(true);
     }
   }, []);
@@ -37,14 +35,12 @@ export default function AdminLogin() {
     e.preventDefault();
     setIsLoading(true);
 
-
     if (rememberMe) {
       localStorage.setItem('admin_email', email);
-      localStorage.setItem('admin_password', password);
     } else {
       localStorage.removeItem('admin_email');
-      localStorage.removeItem('admin_password');
     }
+    localStorage.removeItem('admin_password');
 
     const result: any = await loginWithEmail({ email, password, rememberMe });
 

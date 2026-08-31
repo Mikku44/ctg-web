@@ -10,6 +10,7 @@ import {
   serverTimestamp,
   query,
   where,
+  orderBy,
 
 } from "firebase/firestore";
 import { db } from "~/lib/firebase/config";
@@ -27,9 +28,9 @@ export const ContactService = {
     });
   },
 
-  // ✅ Real-time listener (auto update UI)
   listen(callback: (data: (Contact & { id: string })[]) => void) {
-    return onSnapshot(contactRef, (snapshot) => {
+    const q = query(contactRef, orderBy("created_at", "desc"));
+    return onSnapshot(q, (snapshot) => {
       const contacts = snapshot.docs.map((doc) => ({
         id: doc.id,
         ...doc.data(),
@@ -54,10 +55,15 @@ export const ContactService = {
     });
   },
 
-  // ✅ Normal fetch (if needed)
   async getAll() {
-    const snapshot = await getDocs(contactRef);
-    return snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })) as (Contact & { id: string })[];
+    const q = query(contactRef, orderBy("created_at", "desc"));
+    const snapshot = await getDocs(q);
+    const docs = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })) as (Contact & { id: string })[];
+    return [...docs].sort((a: any, b: any) => {
+      const ta = a.created_at?.toMillis?.() ?? 0;
+      const tb = b.created_at?.toMillis?.() ?? 0;
+      return tb - ta;
+    });
   },
 
   async getById(id: string) {

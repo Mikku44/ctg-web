@@ -1,5 +1,5 @@
 // CheckoutPage.tsx
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { loadStripe } from "@stripe/stripe-js";
 import {
   Elements,
@@ -42,33 +42,116 @@ export default function CheckoutPage() {
 
 
 
-  useEffect(() => {
-    if (query)
-      bookingService.getBooking(query).then((result) => {
-        if (result) {
-          tourService.getById(result.tour).then(tour => {
-            setTourDetail(tour)
-          });
-          setBooking(result);
+  const GUIDE_FALLBACK: Tour = {
+    id: "guide-service",
+    title: "Guide Service – Private & Flexible",
+    slug: "guide-service",
+    description: "Private licensed guide service",
+    duration: "",
+    location: "Thailand",
+    price_from: 0,
+    note: [],
+    itinerary: [],
+    program_detail: "",
+    tour_include: [],
+    not_include: [],
+    cancellation_policy: [],
+    category_id: "guide-service",
+    featured_image: "/images/album911 (68).jpg",
+    status: "published",
+    created_at: new Date() as any,
+    updated_at: new Date() as any,
+  } as unknown as Tour;
 
-          if (result.status === "paid" || result.status === "invoiced" || result.status == "wait") return;
-          fetch("/api/payment-intent", {
-            method: "POST",
-            body: JSON.stringify({ amount: result.totalDepositPrice || result.totalPrice, description: result.id }),
-            headers: { "Content-Type": "application/json" },
-          })
-            .then((res) => res.json())
-            .then((data) => {
-              if (data.message) {
-                toast.error(data.message);
-                setIsError(true)
-                return;
-              }
-              setClientSecret(data.clientSecret)
-            });
-        }
+  const BOAT_FALLBACK: Tour = {
+    id: "boat-service",
+    title: "Private Boat & Longtail Boat Charter",
+    slug: "boat-service",
+    description: "Private boat charter service",
+    duration: "",
+    location: "Bangkok",
+    price_from: 0,
+    note: [],
+    itinerary: [],
+    program_detail: "",
+    tour_include: [],
+    not_include: [],
+    cancellation_policy: [],
+    category_id: "boat-service",
+    featured_image: "/images/longtail.jpg",
+    status: "published",
+    created_at: new Date() as any,
+    updated_at: new Date() as any,
+  } as unknown as Tour;
+
+  const getFallbackTour = (tourId: string): Tour | null => {
+    if (tourId === "guide-service") return GUIDE_FALLBACK;
+    if (tourId === "boat-service") return BOAT_FALLBACK;
+    return null;
+  };
+
+  const lastPriceRef = useRef<number | null>(null);
+  const lastStatusRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!query) return;
+
+    const handleBooking = (result: BookingModel | null) => {
+      if (!result) return;
+      const fallback = getFallbackTour(result.tour);
+      if (fallback) setTourDetail(fallback);
+      else tourService.getById(result.tour).then(tour => { setTourDetail(tour || GUIDE_FALLBACK as any) });
+      setBooking(result);
+
+      const isTerminal = result.status === "paid" || result.status === "invoiced" || result.status === "wait";
+      if (isTerminal) {
+        lastPriceRef.current = null;
+        lastStatusRef.current = result.status;
+        return;
+      }
+
+      const priceKey = result.totalDepositPrice ?? result.totalPrice;
+      if (lastPriceRef.current === priceKey && lastStatusRef.current === result.status) return;
+      lastPriceRef.current = priceKey;
+      lastStatusRef.current = result.status;
+
+      fetch("/api/payment-intent", {
+        method: "POST",
+        body: JSON.stringify({ bookingId: result.id }),
+        headers: { "Content-Type": "application/json" },
       })
-  }, []);
+        .then((res) => res.json())
+        .then((data) => {
+          if (data.message) {
+            toast.error(data.message);
+            setIsError(true)
+            return;
+          }
+          setClientSecret(data.clientSecret)
+        });
+    };
+
+    const unsub = bookingService.listenBooking(
+      query,
+      (result) => handleBooking(result),
+      () => {
+        bookingService.getBooking(query).then(handleBooking);
+      }
+    );
+
+    const pollId = window.setInterval(() => {
+      bookingService.getBooking(query).then((result) => {
+        if (!result) return;
+        const priceKey = result.totalDepositPrice ?? result.totalPrice;
+        if (result.status !== lastStatusRef.current || priceKey !== lastPriceRef.current) handleBooking(result);
+      });
+    }, 5000);
+
+    return () => {
+      unsub();
+      window.clearInterval(pollId);
+    };
+  }, [query]);
 
   if (booking?.status == "invoiced") {
     return <main className="min-h-screen w-full bg-slate-50 py-8 px-4">
@@ -110,7 +193,7 @@ export default function CheckoutPage() {
                 <div className="space-y-2.5">
                   <div className="flex justify-between py-2 border-b border-slate-100">
                     <span className="text-sm text-slate-600">Tour</span>
-                    <span className="text-sm font-medium text-slate-900 max-w-[300px]">{tourDetail?.title}</span>
+                    <span className="text-sm font-medium text-slate-900 max-w-[300px]">{tourDetail?.title || booking?.tourName || "Guide Service"}</span>
                   </div>
 
                   {booking.packageName && (
@@ -133,7 +216,7 @@ export default function CheckoutPage() {
                   <div className="flex justify-between py-2 border-b border-slate-100">
                     <span className="text-sm text-slate-600">Price per Person</span>
                     <span className="text-sm font-medium text-slate-900 max-w-[300px]">
-                      {booking.price?.toLocaleString()} {booking.currency}
+                      {["guide-service","boat-service"].includes(booking.tour) ? (booking.totalPrice > 0 ? `${booking.totalPrice.toLocaleString()} ${booking.currency}` : "To be set by admin") : `${booking.price?.toLocaleString()} ${booking.currency}`}
                     </span>
                   </div>
                 </div>
@@ -342,7 +425,7 @@ export default function CheckoutPage() {
                 <div className="space-y-2.5">
                   <div className="flex justify-between py-2 border-b border-slate-100">
                     <span className="text-sm text-slate-600">Tour</span>
-                    <span className="text-sm font-medium text-slate-900 max-w-[300px]">{tourDetail?.title}</span>
+                    <span className="text-sm font-medium text-slate-900 max-w-[300px]">{tourDetail?.title || booking?.tourName || "Guide Service"}</span>
                   </div>
 
                   {booking.packageName && (
@@ -365,7 +448,7 @@ export default function CheckoutPage() {
                   <div className="flex justify-between py-2 border-b border-slate-100">
                     <span className="text-sm text-slate-600">Price per Person</span>
                     <span className="text-sm font-medium text-slate-900 max-w-[300px]">
-                      {booking.price?.toLocaleString()} {booking.currency}
+                      {["guide-service","boat-service"].includes(booking.tour) ? (booking.totalPrice > 0 ? `${booking.totalPrice.toLocaleString()} ${booking.currency}` : "To be set by admin") : `${booking.price?.toLocaleString()} ${booking.currency}`}
                     </span>
                   </div>
                 </div>
@@ -584,7 +667,7 @@ export default function CheckoutPage() {
                 <div className="space-y-2.5">
                   <div className="flex justify-between py-2 border-b border-slate-100">
                     <span className="text-sm text-slate-600">Tour</span>
-                    <span className="text-sm font-medium text-slate-900 max-w-[300px]">{tourDetail?.title}</span>
+                    <span className="text-sm font-medium text-slate-900 max-w-[300px]">{tourDetail?.title || booking?.tourName || "Guide Service"}</span>
                   </div>
 
                   {booking.packageName && (
@@ -607,7 +690,7 @@ export default function CheckoutPage() {
                   <div className="flex justify-between py-2 border-b border-slate-100">
                     <span className="text-sm text-slate-600">Price per Person</span>
                     <span className="text-sm font-medium text-slate-900 max-w-[300px]">
-                      {booking.price?.toLocaleString()} {booking.currency}
+                      {["guide-service","boat-service"].includes(booking.tour) ? (booking.totalPrice > 0 ? `${booking.totalPrice.toLocaleString()} ${booking.currency}` : "To be set by admin") : `${booking.price?.toLocaleString()} ${booking.currency}`}
                     </span>
                   </div>
                 </div>
@@ -667,9 +750,8 @@ export default function CheckoutPage() {
               </div>
 
               <div className="text-center mb-6">
-                <h2 className="text-xl font-semibold text-slate-900 mb-1">Waiting for Booking Verification</h2>
-                <p className="text-sm text-slate-600"> We are currently reviewing your booking details. If the verification takes longer than
-                  expected, please feel free to contact us for assistance.</p>
+                <h2 className="text-xl font-semibold text-slate-900 mb-1">{["guide-service","boat-service"].includes(booking.tour) ? "Price Pending – Admin Review" : "Waiting for Booking Verification"}</h2>
+                <p className="text-sm text-slate-600">{["guide-service","boat-service"].includes(booking.tour) ? "Your request is received. Our admin will set the price shortly and you'll be able to pay via Stripe on this page." : "We are currently reviewing your booking details. If the verification takes longer than expected, please feel free to contact us for assistance."}</p>
               </div>
 
               {/* Payment Details */}
@@ -678,7 +760,16 @@ export default function CheckoutPage() {
                   <span className="text-slate-600">Booking ID</span>
                   <span className="font-medium text-slate-900">{booking.id}</span>
                 </div>
-
+                <div className="flex justify-between text-sm">
+                  <span className="text-slate-600">Total Amount</span>
+                  <span className="font-medium text-slate-900">{booking.totalPrice > 0 ? `${booking.totalPrice.toLocaleString()} ${booking.currency || "THB"}` : ["guide-service","boat-service"].includes(booking.tour) ? "Price Pending – admin will set" : "To be confirmed"}</span>
+                </div>
+                {booking.people && (
+                  <div className="flex justify-between text-sm">
+                    <span className="text-slate-600">Guests</span>
+                    <span className="font-medium text-slate-900">{booking.people}</span>
+                  </div>
+                )}
               </div>
 
               {/* Support Section */}
@@ -906,7 +997,7 @@ export default function CheckoutPage() {
                 <div className="space-y-2.5">
                   <div className="flex justify-between gap-1 py-2 border-b border-slate-100">
                     <span className="text-sm text-slate-600">Tour </span>
-                    <span className="text-sm font-medium text-slate-900 max-w-[300px]"> {tourDetail?.title}</span>
+                    <span className="text-sm font-medium text-slate-900 max-w-[300px]"> {tourDetail?.title || booking?.tourName || "Guide Service"}</span>
                   </div>
 
                   {booking.packageName && (
@@ -929,7 +1020,7 @@ export default function CheckoutPage() {
                   <div className="flex justify-between py-2 border-b border-slate-100">
                     <span className="text-sm text-slate-600">Price per Person</span>
                     <span className="text-sm font-medium text-slate-900 max-w-[300px]">
-                      {booking.price?.toLocaleString()} {booking.currency}
+                      {["guide-service","boat-service"].includes(booking.tour) ? (booking.totalPrice > 0 ? `${booking.totalPrice.toLocaleString()} ${booking.currency}` : "To be set by admin") : `${booking.price?.toLocaleString()} ${booking.currency}`}
                     </span>
                   </div>
                 </div>
@@ -1035,7 +1126,7 @@ export default function CheckoutPage() {
               }}
 
               >
-                <CheckoutForm id={query} booking={{ ...booking, tourName: tourDetail?.title || "" }} />
+                <CheckoutForm id={query} booking={{ ...booking, tourName: tourDetail?.title || booking?.tourName || "Guide Service" }} />
               </Elements>
             </div>
           </section>

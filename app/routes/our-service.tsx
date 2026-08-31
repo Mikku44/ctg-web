@@ -2,8 +2,10 @@ import { Button, TextField, Typography, Box } from "@mui/material";
 import { grey } from "@mui/material/colors";
 import React, { useState } from "react";
 import { toast } from "sonner";
+import { useNavigate } from "react-router";
 import ImageViewer from "~/components/ImageViewer";
 import { ContactService } from "~/services/contactService";
+import { bookingService } from "~/services/bookingService";
 import type { Route } from "../+types/root";
 
 const PRIMARY_COLOR = "var(--primary-color)";
@@ -16,11 +18,15 @@ export function meta({ }: Route.MetaArgs) {
 }
 
 export default function BoatService() {
+    const navigate = useNavigate();
+    const [submitting, setSubmitting] = useState(false);
     const [form, setForm] = useState({
         name: "",
         mobile: "",
         email: "",
-        subject: "",
+        people: "1",
+        date: "",
+        subject: "Boat Charter Service",
         content: "",
         type: "Boat Charter Service",
     });
@@ -67,15 +73,43 @@ export default function BoatService() {
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-
         const isFormValid = Object.values(form).every((v) => v.trim() !== "");
         if (!isFormValid) return toast.error("All fields are required.");
-
-        toast.promise(ContactService.create(form), {
-            loading: "Submitting...",
-            success: (result: any) => `Message sent successfully!\n Ticket ID: ${result.id}`,
-            error: "Something went wrong. Please try again.",
-        });
+        if (Number(form.people) < 1) return toast.error("Number of people must be at least 1.");
+        if (!form.date) return toast.error("Please select a date.");
+        setSubmitting(true);
+        try {
+            const contactResult: any = await ContactService.create(form as any);
+            const nameParts = form.name.trim().split(/\s+/);
+            const firstName = nameParts[0] || "-";
+            const lastName = nameParts.slice(1).join(" ") || "-";
+            const bookingPayload: any = {
+                tour: "boat-service",
+                tourName: "Private Boat & Longtail Boat Charter",
+                price: 0,
+                totalPrice: 0,
+                totalDepositPrice: 0,
+                firstName,
+                lastName,
+                email: form.email,
+                contact: form.mobile,
+                date: form.date,
+                people: Number(form.people),
+                hotel: "",
+                special: `Subject: ${form.subject}\n${form.content}\n[contactId:${contactResult.id}]`,
+                status: "wait",
+                currency: "THB",
+            };
+            const booking: any = await bookingService.createBooking(bookingPayload);
+            try { await bookingService.sendLineNotify({ ...bookingPayload, id: booking.id } as any); } catch {}
+            try { await bookingService.sendEmailNotify({ ...bookingPayload, id: booking.id } as any); } catch {}
+            toast.success(`Request sent! Booking ID: ${booking.id}`);
+            navigate(`/checkout?id=${booking.id}`);
+        } catch (err) {
+            toast.error("Something went wrong. Please try again.");
+        } finally {
+            setSubmitting(false);
+        }
     };
 
     const scrollToBottom = () => {
@@ -176,10 +210,12 @@ export default function BoatService() {
                     </Typography>
 
                     <Box component="form" onSubmit={handleSubmit} sx={{ display: "flex", flexDirection: "column", gap: 3 }}>
-                        <TextField name="name" label="NAME" variant="standard" value={form.name} onChange={handleChange} fullWidth sx={textFieldStyles} required />
-                        <TextField name="mobile" label="MOBILE" variant="standard" value={form.mobile} onChange={handleChange} fullWidth sx={textFieldStyles} required />
-                        <TextField name="email" label="EMAIL" variant="standard" value={form.email} onChange={handleChange} fullWidth sx={textFieldStyles} required />
-                        <TextField name="subject" label="SUBJECT" variant="standard" value={form.subject} onChange={handleChange} fullWidth sx={textFieldStyles} required />
+                        <TextField name="name" label="NAME" variant="standard" value={form.name} onChange={handleChange} fullWidth sx={textFieldStyles} required InputLabelProps={{ required: false }} />
+                        <TextField name="mobile" label="MOBILE" variant="standard" value={form.mobile} onChange={handleChange} fullWidth sx={textFieldStyles} required InputLabelProps={{ required: false }} />
+                        <TextField name="email" label="EMAIL" variant="standard" value={form.email} onChange={handleChange} fullWidth sx={textFieldStyles} required InputLabelProps={{ required: false }} />
+                        <TextField name="people" label="NUMBER OF PEOPLE" variant="standard" type="number" value={form.people} onChange={handleChange} fullWidth sx={textFieldStyles} required InputLabelProps={{ required: false }} slotProps={{ htmlInput: { min: 1 } }} />
+                        <TextField name="date" label="DATE" type="date" variant="standard" value={form.date} onChange={handleChange} fullWidth sx={textFieldStyles} required InputLabelProps={{ shrink: true, required: false }} />
+                        <TextField name="subject" label="SUBJECT" variant="standard" value={form.subject} onChange={handleChange} fullWidth sx={textFieldStyles} required InputProps={{ readOnly: true }} InputLabelProps={{ required: false }} />
 
                         <TextField
                             name="content"
@@ -197,6 +233,7 @@ export default function BoatService() {
                         <Button
                             type="submit"
                             variant="contained"
+                            disabled={submitting}
                             sx={{
                                 mt: 2,
                                 bgcolor: PRIMARY_COLOR,
@@ -212,7 +249,7 @@ export default function BoatService() {
                                 },
                             }}
                         >
-                            Send Message
+                            {submitting ? "Submitting..." : "Book a Boat"}
                         </Button>
                     </Box>
                 </div>

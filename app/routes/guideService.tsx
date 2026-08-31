@@ -2,8 +2,10 @@ import { Button, TextField, Typography, Box } from "@mui/material";
 import { grey } from "@mui/material/colors";
 import React, { useState } from "react";
 import { toast } from "sonner";
+import { useNavigate } from "react-router";
 import ImageViewer from "~/components/ImageViewer";
 import { ContactService } from "~/services/contactService";
+import { bookingService } from "~/services/bookingService";
 import type { Route } from "../+types/root";
 
 const PRIMARY_COLOR = "var(--primary-color)"; // Example: A deep green for a premium, earthy feel
@@ -17,12 +19,15 @@ export function meta({ }: Route.MetaArgs) {
 
 
 export default function GuideService() {
-
+    const navigate = useNavigate();
+    const [submitting, setSubmitting] = useState(false);
     const [form, setForm] = useState({
         name: "",
         mobile: "",
         email: "",
-        subject: "",
+        people: "1",
+        date: "",
+        subject: "Guide Service",
         content: "",
         type: "Guide Service",
     });
@@ -77,24 +82,52 @@ export default function GuideService() {
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-
-        // 1. Basic client-side validation check
         const isFormValid = Object.values(form).every(value => value.trim() !== "");
-
         if (!isFormValid) {
             toast.error("All fields are required. Please fill them out.");
-            return; // Stop the function if validation fails
+            return;
         }
-
-        // 2. Wrap API call with toast.promise as before
-        toast.promise(
-            ContactService.create(form),
-            {
-                loading: "Submitting...",
-                success: (result: any) => `Message sent successfully!\n Your ticket ID: ${result.id}`,
-                error: "Something went wrong. Please try again.",
-            }
-        );
+        if (Number(form.people) < 1) {
+            toast.error("Number of people must be at least 1.");
+            return;
+        }
+        if (!form.date) {
+            toast.error("Please select a date.");
+            return;
+        }
+        setSubmitting(true);
+        try {
+            const contactResult: any = await ContactService.create(form as any);
+            const nameParts = form.name.trim().split(/\s+/);
+            const firstName = nameParts[0] || "-";
+            const lastName = nameParts.slice(1).join(" ") || "-";
+            const bookingPayload: any = {
+                tour: "guide-service",
+                tourName: "Guide Service – Private & Flexible",
+                price: 0,
+                totalPrice: 0,
+                totalDepositPrice: 0,
+                firstName,
+                lastName,
+                email: form.email,
+                contact: form.mobile,
+                date: form.date,
+                people: Number(form.people),
+                hotel: "",
+                special: `Subject: ${form.subject}\n${form.content}\n[contactId:${contactResult.id}]`,
+                status: "wait",
+                currency: "THB",
+            };
+            const booking: any = await bookingService.createBooking(bookingPayload);
+            try { await bookingService.sendLineNotify({ ...bookingPayload, id: booking.id } as any); } catch {}
+            try { await bookingService.sendEmailNotify({ ...bookingPayload, id: booking.id } as any); } catch {}
+            toast.success(`Request sent! Booking ID: ${booking.id}`);
+            navigate(`/checkout?id=${booking.id}`);
+        } catch (err) {
+            toast.error("Something went wrong. Please try again.");
+        } finally {
+            setSubmitting(false);
+        }
     };
 
     const scrollToBottom = () => {
@@ -427,13 +460,38 @@ export default function GuideService() {
                             InputLabelProps={{ required: false }}
                         />
                         <TextField
+                            name="people"
+                            label="NUMBER OF PEOPLE"
+                            variant="standard"
+                            type="number"
+                            value={form.people}
+                            onChange={handleChange}
+                            fullWidth
+                            sx={textFieldStyles}
+                            required
+                            InputLabelProps={{ required: false }}
+                            slotProps={{ htmlInput: { min: 1 } }}
+                        />
+                        <TextField
+                            name="date"
+                            label="DATE"
+                            type="date"
+                            variant="standard"
+                            value={form.date}
+                            onChange={handleChange}
+                            fullWidth
+                            sx={textFieldStyles}
+                            required
+                            InputLabelProps={{ shrink: true, required: false }}
+                        />
+                        <TextField
                             name="subject"
                             label="SUBJECT"
                             variant="standard"
                             value={form.subject}
-                            onChange={handleChange}
                             fullWidth
                             sx={textFieldStyles}
+                            InputProps={{ readOnly: true }}
                             required
                             InputLabelProps={{ required: false }}
                         />
@@ -454,15 +512,15 @@ export default function GuideService() {
                         <Button
                             type="submit"
                             variant="contained"
+                            disabled={submitting}
                             sx={{
-                                // maxWidth: 280, // Slightly wider button
                                 mt: 2,
-                                bgcolor: PRIMARY_COLOR, // Use consistent primary color
+                                bgcolor: PRIMARY_COLOR,
                                 border: `2px solid ${PRIMARY_COLOR}`,
                                 boxShadow: "none",
                                 color: "white",
                                 fontSize: "1rem",
-                                fontWeight: 600, // Semi-bold for emphasis
+                                fontWeight: 600,
                                 borderRadius: 0,
                                 py: 1.5,
                                 transition: 'all 0.3s',
@@ -474,7 +532,7 @@ export default function GuideService() {
                                 },
                             }}
                         >
-                            Send Message
+                            {submitting ? "Submitting..." : "Hire Guide"}
                         </Button>
                     </Box>
                 </div>

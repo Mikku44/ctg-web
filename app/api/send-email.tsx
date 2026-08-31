@@ -2,8 +2,10 @@
 import nodemailer from "nodemailer";
 import type { LoaderFunction } from "react-router";
 
-// Verify API Key
-const VALID_API_KEY = process.env.API_KEY || "uiouoilakjddaljsawfhalsdfhjakle";
+const VALID_API_KEY = process.env.API_KEY;
+if (!VALID_API_KEY) {
+    console.warn("API_KEY not configured - send-email endpoint will reject all requests");
+}
 
 // Create Nodemailer transporter
 const transporter = nodemailer.createTransport({
@@ -45,13 +47,12 @@ export const action: LoaderFunction = async ({ request }) => {
     }
 
     try {
-        // Verify API Key
+        if (!VALID_API_KEY) {
+            return Response.json({ error: "Server misconfigured" }, { status: 500 });
+        }
         const apiKey = request.headers.get("x-api-key");
-        if (apiKey !== VALID_API_KEY) {
-            return Response.json(
-                { error: "Unauthorized - Invalid API Key" },
-                { status: 401 }
-            );
+        if (!apiKey || apiKey !== VALID_API_KEY) {
+            return Response.json({ error: "Unauthorized - Invalid API Key" }, { status: 401 });
         }
 
         // Parse request body

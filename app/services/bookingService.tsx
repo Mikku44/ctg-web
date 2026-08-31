@@ -161,18 +161,39 @@ export const bookingService = {
     return true;
   },
 
-  // REALTIME LISTEN
-  listenBookings(callback: (bookings: BookingModel[]) => void) {
-    const colRef = collection(db, BOOKINGS_COLLECTION);
-    const q = query(colRef);
+  listenBooking(
+    id: string,
+    callback: (booking: BookingModel | null) => void,
+    onError?: (err: Error) => void
+  ) {
+    const docRef = doc(db, BOOKINGS_COLLECTION, id);
+    return onSnapshot(
+      docRef,
+      (snap) => {
+        if (!snap.exists()) callback(null);
+        else callback({ id: snap.id, ...(snap.data() as BookingModel) });
+      },
+      (err) => onError?.(err as Error)
+    );
+  },
 
-    return onSnapshot(q, (snapshot) => {
-      const list = snapshot.docs.map((d) => ({
-        id: d.id,
-        ...(d.data() as BookingModel),
-      }));
-      callback(list);
-    });
+  listenBookings(
+    callback: (bookings: BookingModel[]) => void,
+    onError?: (err: Error) => void
+  ) {
+    const colRef = collection(db, BOOKINGS_COLLECTION);
+    const q = query(colRef, orderBy("created_at", "desc"));
+    return onSnapshot(
+      q,
+      (snapshot) => {
+        const list = snapshot.docs.map((d) => ({
+          id: d.id,
+          ...(d.data() as BookingModel),
+        }));
+        callback(list);
+      },
+      (err) => onError?.(err as Error)
+    );
   },
 
   // Line Notification
@@ -191,15 +212,13 @@ export const bookingService = {
     ราคารวม : ${booking.totalPrice}
     Phone / WhatsApp / LINE : ${booking.contact}
     Email : ${booking.email}
-    ตรวจสอบที่ https://www.creativetourguruthailand.com/admin/bookings`
+    ตรวจสอบที่ https://www.creativetourguruthailand.com/admin/bookings?id=${booking.id}`
 
     const res = await fetch(`${base_url}/api/line-message-api`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-api-key": `uiouoilakjddaljsawfhalsdfhjakle`
       },
-
       body: JSON.stringify({ text: text }),
     });
 
@@ -216,10 +235,9 @@ export const bookingService = {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-api-key": `uiouoilakjddaljsawfhalsdfhjakle`,
       },
       body: JSON.stringify({
-        to: "creativetourguru@hotmail.com", // Admin email
+        to: "creativetourguru@hotmail.com",
         subject: `New Booking - ${booking.tourName} (Ref: ${booking.id})`,
         html: adminBody,
       }),
@@ -228,7 +246,6 @@ export const bookingService = {
     //   method: "POST",
     //   headers: {
     //     "Content-Type": "application/json",
-    //     "x-api-key": `uiouoilakjddaljsawfhalsdfhjakle`,
     //   },
     //   body: JSON.stringify({
     //     to: "khain.app@gmail.com", // Admin email

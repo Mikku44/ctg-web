@@ -37,7 +37,6 @@ export default function CheckoutSession() {
       const res = await fetch(`/api/payment-status?clientSecret=${clientSecret}`, {
         headers: {
           "Content-Type": "application/json",
-          "x-api-key": `uiouoilakjddaljsawfhalsdfhjakle`
         },
       });
       const data = await res.json();
@@ -56,15 +55,14 @@ export default function CheckoutSession() {
 
     const triggerConfirmationEmail = async (booking: BookingModel) => {
       try {
-        await fetch("/api/send-email", { // This matches your first email action route
+        await fetch("/api/send-email", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            "x-api-key": "uiouoilakjddaljsawfhalsdfhjakle",
           },
           body: JSON.stringify({
-            to: booking.email, // User's email from booking data
-            cc: "creativetourguru@hotmail.com", // Copying you
+            to: booking.email,
+            cc: "creativetourguru@hotmail.com",
             subject: `Booking Confirmed: ${booking.tourName} (${booking.id})`,
             html: createUserConfirmBooking(booking),
           }),
@@ -76,11 +74,10 @@ export default function CheckoutSession() {
     
     const triggerConfirmationEmailForAdmin = async (booking: BookingModel) => {
       try {
-        await fetch("/api/send-email", { // This matches your first email action route
+        await fetch("/api/send-email", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            "x-api-key": "uiouoilakjddaljsawfhalsdfhjakle",
           },
           body: JSON.stringify({
             to: "creativetourguru@hotmail.com", // User's email from booking data

@@ -1,55 +1,57 @@
 import type { ActionFunctionArgs } from "react-router";
 import { stripe } from "~/lib/stripe/server";
-
+import { bookingService } from "~/services/bookingService";
 
 export async function action({ request }: ActionFunctionArgs) {
-  const { amount, description } = await request.json(); // amount หน่วยคือ "สตางค์" เช่น 100 = 1.00 บาท
-
-  // const apiKey = request.headers.get("x-api-key");
-
-  //   if (apiKey !== process.env.INTERNAL_API_KEY) {
-  //     return new Response("Unauthorized", { status: 401 });
-  //   }
-
-  if (amount <= 0) {
-    return Response.json({
-      message: "Something went wrong , please contact us.",
-      error: true
-    });
-  }
   try {
-    const paymentIntent = await stripe.paymentIntents.create({
-      amount: amount * 100,
-      currency: "thb",
-      description: description || "Custom booking payment",
-      automatic_payment_methods: {
-        enabled: true               // เปิดให้ PaymentElement เลือกวิธีจ่ายอัตโนมัติ
-      },
+    const body = await request.json();
+    const { bookingId, amount: clientAmount, description } = body as {
+      bookingId?: string;
+      amount?: number;
+      description?: string;
+    };
 
-      metadata : {
-        bookingId  : description
+    const bid = bookingId || description;
+    if (!bid) {
+      return Response.json({ message: "Missing bookingId", error: true }, { status: 400 });
+    }
+
+    let amountTHB: number | null = null;
+
+    try {
+      const booking = await bookingService.getBooking(bid);
+      if (booking) {
+        if (booking.status === "paid" || booking.status === "invoiced") {
+          return Response.json({ message: "Booking already paid or invoiced", error: true }, { status: 400 });
+        }
+        amountTHB = booking.totalDepositPrice && booking.totalDepositPrice > 0 ? booking.totalDepositPrice : booking.totalPrice;
       }
-      // payment_method_types: [
-      //   "card",
-      //   "promptpay",
-        // "customer_balance"
-      
-      // ]
-    
+    } catch {}
 
-    });
+    if (amountTHB == null || amountTHB <= 0) {
+      if (clientAmount && clientAmount > 0) amountTHB = clientAmount;
+      else return Response.json({ message: "Invalid amount", error: true }, { status: 400 });
+    }
 
-    return Response.json({
-      clientSecret: paymentIntent.client_secret,
-    });
+    if (amountTHB <= 0) {
+      return Response.json({ message: "Invalid amount", error: true }, { status: 400 });
+    }
 
-  } catch (error) {
+    const amountSatang = Math.round(amountTHB * 100);
 
-    return Response.json({
-      message: "Something went wrong , please contact us.",
-      error: error
-    });
+    const paymentIntent = await stripe.paymentIntents.create(
+      {
+        amount: amountSatang,
+        currency: "thb",
+        description: bid,
+        automatic_payment_methods: { enabled: true },
+        metadata: { bookingId: bid },
+      },
+      { idempotencyKey: `pi_${bid}_${amountSatang}` }
+    );
 
+    return Response.json({ clientSecret: paymentIntent.client_secret, paymentIntentId: paymentIntent.id });
+  } catch (error: any) {
+    return Response.json({ message: "Failed to create payment intent", error: error?.message || String(error) }, { status: 500 });
   }
-
 }

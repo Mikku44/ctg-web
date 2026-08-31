@@ -4,13 +4,20 @@ import { initializeApp } from "firebase/app";
 import { enableMultiTabIndexedDbPersistence, getFirestore } from "firebase/firestore";
 import { getStorage } from "firebase/storage";
 
+const getEnv = (key: string) => {
+  try {
+    // @ts-ignore
+    if (typeof import.meta !== "undefined" && (import.meta as any).env?.[key]) return (import.meta as any).env[key];
+  } catch {}
+  return (typeof process !== "undefined" ? (process.env as any)[key] : undefined) || (typeof process !== "undefined" ? (process.env as any)[`VITE_${key.slice(5)}`] : undefined);
+};
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_apiKey,
-  authDomain: import.meta.env.VITE_authDomain,
-  projectId: import.meta.env.VITE_projectId,
-  storageBucket: import.meta.env.VITE_storageBucket,
-  messagingSenderId: import.meta.env.VITE_messagingSenderId,
-  appId: import.meta.env.VITE_appId
+  apiKey: getEnv("VITE_apiKey") || process.env.VITE_apiKey,
+  authDomain: getEnv("VITE_authDomain") || process.env.VITE_authDomain,
+  projectId: getEnv("VITE_projectId") || process.env.VITE_projectId,
+  storageBucket: getEnv("VITE_storageBucket") || process.env.VITE_storageBucket,
+  messagingSenderId: getEnv("VITE_messagingSenderId") || process.env.VITE_messagingSenderId,
+  appId: getEnv("VITE_appId") || process.env.VITE_appId
 };
 
 

@@ -36,6 +36,7 @@ export default [
         route("/api/create-invoice", "api/invoiceItem.tsx"),
         route("/api/line-message-api", "api/line-message-api.tsx"),
         route("/api/send-email", "api/send-email.tsx"),
+        route("/api/stripe-webhook", "api/stripe-webhook.tsx"),
     ]),
     // admin
     route("/admin/login", "routes/admin/login.tsx"),

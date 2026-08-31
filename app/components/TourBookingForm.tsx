@@ -9,6 +9,7 @@ import type { BookingModel } from "~/models/booking";
 import { bookingService } from "~/services/bookingService"; // <-- add import
 import { Alert } from "@mui/material";
 import { VscWarning } from "react-icons/vsc";
+import { BookingCalendar } from "./BookingCalendar";
 // import DatePicker from "react-datepicker";
 
 // import "react-datepicker/dist/react-datepicker.css";
@@ -43,6 +44,8 @@ export default function TourBookingForm({
   const router = useNavigate();
   const [loading, setLoading] = useState(false);
   const [isPriceEmpty, setIsPriceEmpty] = useState(true);
+  const [bookedCounts, setBookedCounts] = useState<Record<string, number>>({});
+  const [bookingsByDate, setBookingsByDate] = useState<Record<string, BookingModel[]>>({});
   const [formData, setFormData] = useState({
     firstName: "",
     lastName: "",
@@ -96,6 +99,10 @@ export default function TourBookingForm({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!formData.date) {
+      toast.error("Please select a tour date");
+      return;
+    }
     setLoading(true);
 
     try {
@@ -157,6 +164,30 @@ export default function TourBookingForm({
   useEffect(() => {
     checkPriceEmpty();
   }, [from_price]);
+
+  useEffect(() => {
+    if (!tour) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const list = await bookingService.getAllBookings();
+        if (cancelled) return;
+        const counts: Record<string, number> = {};
+        const byDate: Record<string, BookingModel[]> = {};
+        list.forEach((b: any) => {
+          if (String(b.tour).trim() === String(tour).trim() && b.date) {
+            const n = Number(b.people) || 1;
+            counts[b.date] = (counts[b.date] || 0) + n;
+            if (!byDate[b.date]) byDate[b.date] = [];
+            byDate[b.date].push(b);
+          }
+        });
+        setBookedCounts(counts);
+        setBookingsByDate(byDate);
+      } catch {}
+    })();
+    return () => { cancelled = true; };
+  }, [tour]);
 
 
   if (typeof window !== "undefined")
@@ -328,57 +359,33 @@ export default function TourBookingForm({
               />
             </div>
 
-            {/* Date + People */}
-            <div className="grid md:grid-cols-2 gap-4 mt-4">
-              <div className="flex flex-col">
-                <label className="text-sm font-medium text-gray-700 mb-1">
-                  Tour Date <span className="text-red-600">*</span>
-                </label>
-                <input
-                  type="date"
-                  name="date"
-                  value={formData.date}
-                  onChange={handleChange}
-                  className="input"
-                  required
-                />
+            <div className="flex flex-col mt-4">
+              <label className="text-sm font-medium text-gray-700 mb-1">
+                Tour Date <span className="text-red-600">*</span>
+              </label>
+              <BookingCalendar
+                value={formData.date}
+                onChange={(v) => setFormData((prev) => ({ ...prev, date: v }))}
+                required
+                bookedCounts={bookedCounts}
+                bookingsByDate={bookingsByDate}
+              />
+              {!formData.date && <span className="text-xs text-gray-400 mt-1">Please select a date</span>}
+            </div>
 
-                {/* <DatePicker
-                  showIcon
-                  toggleCalendarOnIconClick
-                  className="input date-input"
-                  showTwoColumnMonthYearPicker
-                  icon={<BsCalendar2Date className="mr-2" />}
-                  selected={formData.date ? new Date(formData.date) : null}
-                  onChange={(date: Date | null) =>
-                    handleChange({
-                      target: {
-                        name: "date",
-                        value: date ? date.toISOString().split("T")[0] : "",
-                      },
-                    } as any)
-                  }
-                  isClearable
-                  dateFormat="dd/MM/yyyy"
-                  required
-                /> */}
-
-              </div>
-
-              <div className="flex flex-col">
-                <label className="text-sm font-medium text-gray-700 mb-1">
-                  Number of Guests <span className="text-red-600">*</span>
-                </label>
-                <input
-                  type="number"
-                  min="1"
-                  name="people"
-                  value={formData.people}
-                  onChange={handleChange}
-                  className="input"
-                  required
-                />
-              </div>
+            <div className="flex flex-col mt-4">
+              <label className="text-sm font-medium text-gray-700 mb-1">
+                Number of Guests <span className="text-red-600">*</span>
+              </label>
+              <input
+                type="number"
+                min="1"
+                name="people"
+                value={formData.people}
+                onChange={handleChange}
+                className="input"
+                required
+              />
             </div>
 
             {/* Hotel */}

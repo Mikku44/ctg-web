@@ -7,11 +7,9 @@ export async function loader({ request }: LoaderFunctionArgs) {
   const url = new URL(request.url);
   const clientSecret = url.searchParams.get("clientSecret");
 
-  // const apiKey = request.headers.get("x-api-key");
-
-  // if (apiKey !== process.env.INTERNAL_API_KEY) {
-  //   return new Response("Unauthorized", { status: 401 });
-  // }
+  if (clientSecret && !/^pi_[a-zA-Z0-9]+_secret_[a-zA-Z0-9]+$/.test(clientSecret)) {
+    return Response.json({ status: "failed", message: "Invalid payment information." }, { status: 400 });
+  }
 
 
 
@@ -47,9 +45,9 @@ export async function loader({ request }: LoaderFunctionArgs) {
     return Response.json({
       status: paymentIntent.status,
       message,
-      bookingID: paymentIntent.description,
+      bookingID: (paymentIntent.metadata as any)?.bookingId || paymentIntent.description,
       paymentId: paymentIntent.id,
-      paymentMethod: "Online",
+      paymentMethod: paymentIntent.payment_method_types?.[0] || "Online",
       paymentDate: new Date(paymentIntent.created * 1000).toISOString()
     });
   } catch (error) {
