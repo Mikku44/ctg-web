@@ -198,11 +198,7 @@ export const bookingService = {
 
   // Line Notification
   async sendLineNotify(booking: BookingModel) {
-
-    // console.log("BOOKING : ", bookingData)
     const base_url = import.meta.env.VITE_BASE_URL
-    // const base_url = "http://localhost:5173"
-
     const text = `แจ้งเตือนการจองจากเว็บ Creative Tour Guru Thailand
     รหัสการจอง : ${booking.id}
     ทัวร์ : ${booking.tourName}
@@ -213,28 +209,24 @@ export const bookingService = {
     Phone / WhatsApp / LINE : ${booking.contact}
     Email : ${booking.email}
     ตรวจสอบที่ https://www.creativetourguruthailand.com/admin/bookings?id=${booking.id}`
-
     const res = await fetch(`${base_url}/api/line-message-api`, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text: text }),
     });
-
     return res;
   },
 
   async sendEmailNotify(booking: BookingModel) {
     const base_url = import.meta.env.VITE_BASE_URL;
-
+    const apiKey = (import.meta as any).env?.VITE_API_KEY || "";
     const emailBody = createBookingEmail(booking);
     const adminBody = createAdminNotificationBooking(booking);
-
     const res = await fetch(`${base_url}/api/send-email`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
+        ...(apiKey ? { "x-api-key": apiKey } : {}),
       },
       body: JSON.stringify({
         to: "creativetourguru@hotmail.com",

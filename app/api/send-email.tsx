@@ -2,16 +2,15 @@
 import nodemailer from "nodemailer";
 import type { LoaderFunction } from "react-router";
 
-const VALID_API_KEY = process.env.API_KEY;
+const VALID_API_KEY = process.env.API_KEY || process.env.INTERNAL_API_KEY || process.env.VITE_API_KEY;
 if (!VALID_API_KEY) {
     console.warn("API_KEY not configured - send-email endpoint will reject all requests");
 }
 
-// Create Nodemailer transporter
-const transporter = nodemailer.createTransport({
-    service: "gmail", // or your email service
+const getTransporter = () => nodemailer.createTransport({
+    service: "gmail",
     auth: {
-        user: "creativetourguru@gmail.com",
+        user: process.env.EMAIL_USER || "creativetourguru@gmail.com",
         pass: process.env.GOOGLE_APP_PASSWORD,
     },
 });
@@ -78,9 +77,10 @@ export const action: LoaderFunction = async ({ request }) => {
             );
         }
 
-        // Send email
+        const emailFrom = process.env.EMAIL_USER || "creativetourguru@gmail.com";
+        const transporter = getTransporter();
         const info = await transporter.sendMail({
-            from: `"Creative Tour Guru" <${process.env.EMAIL_USER}>`,
+            from: `"Creative Tour Guru" <${emailFrom}>`,
             to,
             cc,
             bcc,
