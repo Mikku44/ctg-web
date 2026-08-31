@@ -13,8 +13,8 @@ export async function action({ request }: ActionFunctionArgs) {
     const transporter = createTransport({
       service: "gmail",
       auth: {
-        user: "creativetourguruthailand@gmail.com",
-        pass: process.env.GOOGLE_APP_PASSWORD,
+        user: process.env.EMAIL_USER || "creativetourguruthailand@gmail.com",
+        pass: process.env.GOOGLE_APP_PASSWORD?.replace(/\s/g, ""),
       },
     });
 
@@ -74,7 +74,7 @@ export async function action({ request }: ActionFunctionArgs) {
 `;
 
     const info = await transporter.sendMail({
-      from: `"Creative Tour Guru Thailand <creativetourguruthailand@gmail.com>`,
+      from: `"Creative Tour Guru Thailand" <${process.env.EMAIL_USER || "creativetourguruthailand@gmail.com"}>`,
       to: to_email,
       subject: "Tour Booking notification",
       html,

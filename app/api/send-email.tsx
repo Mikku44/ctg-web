@@ -11,7 +11,7 @@ const getTransporter = () => nodemailer.createTransport({
     service: "gmail",
     auth: {
         user: process.env.EMAIL_USER || "creativetourguru@gmail.com",
-        pass: process.env.GOOGLE_APP_PASSWORD,
+        pass: process.env.GOOGLE_APP_PASSWORD?.replace(/\s/g, ""),
     },
 });
 
