@@ -20,6 +20,8 @@ import { toast } from "sonner";
 import { Terms } from "./terms-of-use";
 
 const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLIC_KEY);
+const getPayableAmount = (b: Pick<BookingModel, "totalPrice" | "totalDepositPrice">) => (b.totalDepositPrice && b.totalDepositPrice > 0 ? b.totalDepositPrice : b.totalPrice);
+const isPricePending = (b: Pick<BookingModel, "totalPrice" | "totalDepositPrice">) => getPayableAmount(b) <= 0;
 
 export function meta({ }: Route.MetaArgs) {
   return [
@@ -103,14 +105,22 @@ export default function CheckoutPage() {
       else tourService.getById(result.tour).then(tour => { setTourDetail(tour || GUIDE_FALLBACK as any) });
       setBooking(result);
 
-      const isTerminal = result.status === "paid" || result.status === "invoiced" || result.status === "wait";
+      const isTerminal = result.status === "paid" || result.status === "invoiced";
       if (isTerminal) {
         lastPriceRef.current = null;
         lastStatusRef.current = result.status;
         return;
       }
+      if (result.status === "wait") {
+        const isGuideWaitPending = ["guide-service","boat-service"].includes(result.tour) ? getPayableAmount(result) <= 0 : true;
+        if (isGuideWaitPending) {
+          lastPriceRef.current = null;
+          lastStatusRef.current = result.status;
+          return;
+        }
+      }
 
-      const priceKey = result.totalDepositPrice ?? result.totalPrice;
+      const priceKey = getPayableAmount(result);
       if (lastPriceRef.current === priceKey && lastStatusRef.current === result.status) return;
       lastPriceRef.current = priceKey;
       lastStatusRef.current = result.status;
@@ -121,14 +131,16 @@ export default function CheckoutPage() {
         headers: { "Content-Type": "application/json" },
       })
         .then((res) => res.json())
-        .then((data) => {
+          .then((data) => {
           if (data.message) {
+            const isInvalidAmount = data.message.includes("Invalid amount");
             toast.error(data.message);
-            setIsError(true)
+            if (!isInvalidAmount) setIsError(true);
             return;
           }
+          setIsError(false);
           setClientSecret(data.clientSecret)
-        });
+        }).catch(() => { toast.error("Payment service unavailable"); });
     };
 
     const unsub = bookingService.listenBooking(
@@ -142,7 +154,7 @@ export default function CheckoutPage() {
     const pollId = window.setInterval(() => {
       bookingService.getBooking(query).then((result) => {
         if (!result) return;
-        const priceKey = result.totalDepositPrice ?? result.totalPrice;
+        const priceKey = getPayableAmount(result);
         if (result.status !== lastStatusRef.current || priceKey !== lastPriceRef.current) handleBooking(result);
       });
     }, 5000);
@@ -627,7 +639,8 @@ export default function CheckoutPage() {
       </div>
     </main>
 
-  if (booking?.status == "wait") {
+  const isGuidePendingWait = booking?.status == "wait" && (["guide-service","boat-service"].includes(booking.tour) ? isPricePending(booking) : true);
+  if (isGuidePendingWait) {
     return <main className="min-h-screen w-full bg-slate-50 py-8 px-4">
       <div className="max-w-6xl mx-auto">
 
@@ -905,8 +918,10 @@ export default function CheckoutPage() {
 
 
 
-  if (!clientSecret)
-    return (
+  if (!clientSecret) {
+    const isUnpaidPending = booking?.status === "unpaid" && isPricePending(booking);
+    const isWaitPending = booking?.status === "wait" && isPricePending(booking);
+    if (!isUnpaidPending && !isWaitPending) return (
       <div className="min-h-screen w-full flex items-center justify-center bg-slate-50">
         <div className="text-center">
           <div className="inline-block h-8 w-8 animate-spin rounded-full border-4 border-solid border-slate-300 border-r-transparent mb-4"></div>
@@ -914,6 +929,7 @@ export default function CheckoutPage() {
         </div>
       </div>
     );
+  }
 
   if (!booking || !query) {
     return (
@@ -1118,16 +1134,65 @@ export default function CheckoutPage() {
 
           {/* RIGHT PANEL — PAYMENT */}
           <section className="lg:col-span-2">
-            <div className="bg-white border border-slate-200 rounded-lg p-6  top-6">
-              <Elements stripe={stripePromise} options={{
-                clientSecret,
-                appearance: { theme: "flat" },
-
-              }}
-
-              >
-                <CheckoutForm id={query} booking={{ ...booking, tourName: tourDetail?.title || booking?.tourName || "Guide Service" }} />
-              </Elements>
+            <div className="bg-white border border-slate-200 rounded-lg p-6 top-6">
+              {booking && isPricePending(booking) ? (
+                <div>
+                  <div className="flex items-center justify-center mb-6">
+                    <div className="inline-flex items-center justify-center w-16 h-16 bg-yellow-100 rounded-full">
+                      <FaEnvelopeOpenText className="w-10 h-10 text-yellow-600" />
+                    </div>
+                  </div>
+                  <div className="text-center mb-6">
+                    <h2 className="text-xl font-semibold text-slate-900 mb-1">{["guide-service","boat-service"].includes(booking.tour) ? "Price Pending – Admin Review" : "Waiting for Booking Verification"}</h2>
+                    <p className="text-sm text-slate-600">{["guide-service","boat-service"].includes(booking.tour) ? "Your request is received. Our admin will set the price shortly and you'll be able to pay via Stripe on this page." : "We are currently reviewing your booking details. If the verification takes longer than expected, please feel free to contact us for assistance."}</p>
+                  </div>
+                  <div className="space-y-3 mb-6 pb-6 border-b border-slate-200">
+                    <div className="flex justify-between text-sm">
+                      <span className="text-slate-600">Booking ID</span>
+                      <span className="font-medium text-slate-900">{booking.id}</span>
+                    </div>
+                    <div className="flex justify-between text-sm">
+                      <span className="text-slate-600">Total Amount</span>
+                      <span className="font-medium text-slate-900">{booking.totalPrice > 0 ? `${booking.totalPrice.toLocaleString()} ${booking.currency || "THB"}` : ["guide-service","boat-service"].includes(booking.tour) ? "Price Pending – admin will set" : "To be confirmed"}</span>
+                    </div>
+                    {booking.people && (
+                      <div className="flex justify-between text-sm">
+                        <span className="text-slate-600">Guests</span>
+                        <span className="font-medium text-slate-900">{booking.people}</span>
+                      </div>
+                    )}
+                  </div>
+                  <div className="p-4 bg-amber-50 border border-amber-200 rounded-md text-sm text-amber-800 text-center mb-6">This page will automatically show the Stripe payment form once the price is confirmed.</div>
+                  <div className="pt-3 border-t border-slate-100">
+                    <h3 className="text-sm font-medium text-slate-900 mb-3">Need Assistance?</h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm text-slate-600">
+                      <a target="_blank" href="tel:+66615097533" className="flex items-center gap-2 hover:text-slate-900 transition-colors">
+                        <Phone size={14} className="text-slate-400" />
+                        <span>+66615097533</span>
+                      </a>
+                      <a target="_blank" href="mailto:creativetourguru@hotmail.com" className="flex items-center gap-2 hover:text-slate-900 transition-colors">
+                        <Mail size={14} className="text-slate-400" />
+                        <span>creativetourguru@hotmail.com</span>
+                      </a>
+                    </div>
+                    <div className="flex gap-3 mt-4">
+                      <a target="_blank" href="https://wa.me/+66615097533" className="flex items-center justify-center w-9 h-9 rounded-full border border-slate-200 text-slate-600 hover:border-slate-300 hover:text-slate-900 transition-colors" title="WhatsApp"><FaWhatsapp size={16} /></a>
+                      <a target="_blank" href="https://line.me/ti/p/Z-jqyT7THX" className="flex items-center justify-center w-9 h-9 rounded-full border border-slate-200 text-slate-600 hover:border-slate-300 hover:text-slate-900 transition-colors" title="LINE"><FaLine size={16} /></a>
+                      <a target="_blank" href="tel:+66615097533" className="flex items-center justify-center w-9 h-9 rounded-full border border-slate-200 text-slate-600 hover:border-slate-300 hover:text-slate-900 transition-colors" title="Call"><Phone size={16} /></a>
+                      <a target="_blank" href="mailto:creativetourguru@hotmail.com" className="flex items-center justify-center w-9 h-9 rounded-full border border-slate-200 text-slate-600 hover:border-slate-300 hover:text-slate-900 transition-colors" title="Email"><Mail size={16} /></a>
+                    </div>
+                  </div>
+                </div>
+              ) : clientSecret ? (
+                <Elements stripe={stripePromise} options={{ clientSecret, appearance: { theme: "flat" } }}>
+                  <CheckoutForm id={query} booking={{ ...booking, tourName: tourDetail?.title || booking?.tourName || "Guide Service" }} />
+                </Elements>
+              ) : (
+                <div className="text-center py-8">
+                  <div className="inline-block h-8 w-8 animate-spin rounded-full border-4 border-solid border-slate-300 border-r-transparent mb-3"></div>
+                  <p className="text-sm text-slate-600">Preparing payment</p>
+                </div>
+              )}
             </div>
           </section>
 
@@ -1245,7 +1310,11 @@ function CheckoutForm({ booking, id }: { booking: BookingModel, id: string }) {
       </div>
 
       <div className="pt-2">
-        <PaymentElement />
+        {booking && isPricePending(booking) ? (
+          <div className="p-4 bg-amber-50 border border-amber-200 rounded-md text-sm text-amber-800">
+            Price is being set by admin. Please wait — Stripe payment will be available once the price is confirmed. You will be notified and can refresh this page.
+          </div>
+        ) : <PaymentElement />}
       </div>
 
       {message && (
@@ -1257,7 +1326,7 @@ function CheckoutForm({ booking, id }: { booking: BookingModel, id: string }) {
       <div className="grid gap-3">
         <button
           type="submit"
-          disabled={!stripe || loading}
+          disabled={!stripe || loading || (booking && isPricePending(booking))}
           className="w-full bg-[var(--primary-color)] text-white py-3 px-4 rounded-md text-sm font-medium hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
         >
           {loading ? (
