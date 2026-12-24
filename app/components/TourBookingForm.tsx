@@ -166,7 +166,6 @@ export default function TourBookingForm({
   }, [from_price]);
 
   useEffect(() => {
-    if (!tour) return;
     let cancelled = false;
     (async () => {
       try {
@@ -175,7 +174,7 @@ export default function TourBookingForm({
         const counts: Record<string, number> = {};
         const byDate: Record<string, BookingModel[]> = {};
         list.forEach((b: any) => {
-          if (String(b.tour).trim() === String(tour).trim() && b.date) {
+          if (b.date) {
             const n = Number(b.people) || 1;
             counts[b.date] = (counts[b.date] || 0) + n;
             if (!byDate[b.date]) byDate[b.date] = [];
@@ -187,7 +186,7 @@ export default function TourBookingForm({
       } catch {}
     })();
     return () => { cancelled = true; };
-  }, [tour]);
+  }, []);
 
 
   if (typeof window !== "undefined")
@@ -369,6 +368,7 @@ export default function TourBookingForm({
                 required
                 bookedCounts={bookedCounts}
                 bookingsByDate={bookingsByDate}
+                showBookingDetails={false}
               />
               {!formData.date && <span className="text-xs text-gray-400 mt-1">Please select a date</span>}
             </div>

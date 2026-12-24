@@ -22,6 +22,16 @@ import { Terms } from "./terms-of-use";
 const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLIC_KEY);
 const getPayableAmount = (b: Pick<BookingModel, "totalPrice" | "totalDepositPrice">) => (b.totalDepositPrice && b.totalDepositPrice > 0 ? b.totalDepositPrice : b.totalPrice);
 const isPricePending = (b: Pick<BookingModel, "totalPrice" | "totalDepositPrice">) => getPayableAmount(b) <= 0;
+const isGroupPricedBooking = (booking: BookingModel) => ["guide-service", "boat-service", "tailor-made-tour"].includes(booking.tour);
+const getBookingPriceLabel = (booking: BookingModel) => {
+  const currency = booking.currency || "THB";
+  if (isGroupPricedBooking(booking)) {
+    return booking.totalPrice > 0 ? `${booking.totalPrice.toLocaleString()} ${currency}` : "To be confirmed";
+  }
+
+  const amount = booking.price ?? booking.totalPrice;
+  return amount > 0 ? `${amount.toLocaleString()} ${currency}` : "To be confirmed";
+};
 
 export function meta({ }: Route.MetaArgs) {
   return [
@@ -226,10 +236,8 @@ export default function CheckoutPage() {
                   </div>
 
                   <div className="flex justify-between py-2 border-b border-slate-100">
-                    <span className="text-sm text-slate-600">Price per Person</span>
-                    <span className="text-sm font-medium text-slate-900 max-w-[300px]">
-                      {["guide-service","boat-service"].includes(booking.tour) ? (booking.totalPrice > 0 ? `${booking.totalPrice.toLocaleString()} ${booking.currency}` : "To be set by admin") : `${booking.price?.toLocaleString()} ${booking.currency}`}
-                    </span>
+                    <span className="text-sm text-slate-600">{isGroupPricedBooking(booking) ? "Price per Group" : "Price per Person"}</span>
+                    <span className="text-sm font-medium text-slate-900 max-w-[300px]">{getBookingPriceLabel(booking)}</span>
                   </div>
                 </div>
               </div>
@@ -458,10 +466,8 @@ export default function CheckoutPage() {
                   </div>
 
                   <div className="flex justify-between py-2 border-b border-slate-100">
-                    <span className="text-sm text-slate-600">Price per Person</span>
-                    <span className="text-sm font-medium text-slate-900 max-w-[300px]">
-                      {["guide-service","boat-service"].includes(booking.tour) ? (booking.totalPrice > 0 ? `${booking.totalPrice.toLocaleString()} ${booking.currency}` : "To be set by admin") : `${booking.price?.toLocaleString()} ${booking.currency}`}
-                    </span>
+                    <span className="text-sm text-slate-600">{isGroupPricedBooking(booking) ? "Price per Group" : "Price per Person"}</span>
+                    <span className="text-sm font-medium text-slate-900 max-w-[300px]">{getBookingPriceLabel(booking)}</span>
                   </div>
                 </div>
               </div>
@@ -701,10 +707,8 @@ export default function CheckoutPage() {
                   </div>
 
                   <div className="flex justify-between py-2 border-b border-slate-100">
-                    <span className="text-sm text-slate-600">Price per Person</span>
-                    <span className="text-sm font-medium text-slate-900 max-w-[300px]">
-                      {["guide-service","boat-service"].includes(booking.tour) ? (booking.totalPrice > 0 ? `${booking.totalPrice.toLocaleString()} ${booking.currency}` : "To be set by admin") : `${booking.price?.toLocaleString()} ${booking.currency}`}
-                    </span>
+                    <span className="text-sm text-slate-600">{isGroupPricedBooking(booking) ? "Price per Group" : "Price per Person"}</span>
+                    <span className="text-sm font-medium text-slate-900 max-w-[300px]">{getBookingPriceLabel(booking)}</span>
                   </div>
                 </div>
               </div>
@@ -1034,10 +1038,8 @@ export default function CheckoutPage() {
                   </div>
 
                   <div className="flex justify-between py-2 border-b border-slate-100">
-                    <span className="text-sm text-slate-600">Price per Person</span>
-                    <span className="text-sm font-medium text-slate-900 max-w-[300px]">
-                      {["guide-service","boat-service"].includes(booking.tour) ? (booking.totalPrice > 0 ? `${booking.totalPrice.toLocaleString()} ${booking.currency}` : "To be set by admin") : `${booking.price?.toLocaleString()} ${booking.currency}`}
-                    </span>
+                    <span className="text-sm text-slate-600">{isGroupPricedBooking(booking) ? "Price per Group" : "Price per Person"}</span>
+                    <span className="text-sm font-medium text-slate-900 max-w-[300px]">{getBookingPriceLabel(booking)}</span>
                   </div>
                 </div>
               </div>

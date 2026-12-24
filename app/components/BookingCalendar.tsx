@@ -19,6 +19,7 @@ export function BookingCalendar({
   bookedCounts = {},
   bookingsByDate = {},
   fullyBookedDates = [],
+  showBookingDetails = true,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -26,6 +27,7 @@ export function BookingCalendar({
   bookedCounts?: Record<string, number>;
   bookingsByDate?: Record<string, BookingModel[]>;
   fullyBookedDates?: string[];
+  showBookingDetails?: boolean;
 }) {
   const selected = value || "";
   const todayYMD = useMemo(() => toYMD(new Date()), []);
@@ -99,34 +101,39 @@ export function BookingCalendar({
             const isFullyBooked = fullyBookedDates.includes(c.ymd);
             const bookings = bookingsByDate[c.ymd] || [];
             const tooltip = hasBooking ? bookings.length ? bookings.map((b) => `${b.firstName} ${b.lastName} · ${b.people} guests`).join("\n") : `${count} guest${count > 1 ? "s" : ""} booked` : undefined;
+            const statusText = c.muted ? "" : isFullyBooked ? "Fully booked" : c.disabled ? "Past date" : hasBooking ? `Booked: ${count} guests` : "Available";
             return (
               <button
                 key={c.ymd}
                 type="button"
                 disabled={c.disabled}
                 onClick={() => onChange(c.ymd)}
-                title={tooltip}
+                title={tooltip || statusText}
+                aria-label={`${c.ymd}${statusText ? `, ${statusText}` : ""}`}
                 className={[
                   "mx-auto size-9 flex flex-col items-center justify-center transition-all duration-150 rounded-none relative",
-                  isSelected ? "bg-zinc-900 text-white" : c.muted ? "text-zinc-300 cursor-default" : c.disabled ? "text-zinc-300 cursor-not-allowed line-through decoration-zinc-300" : "text-zinc-700 hover:bg-zinc-50",
+                  isSelected ? "bg-zinc-900 text-white" : c.muted ? "text-zinc-300 cursor-default" : c.disabled && !isFullyBooked ? "text-zinc-300 cursor-not-allowed line-through decoration-zinc-300" : hasBooking || isFullyBooked ? "bg-amber-50 text-amber-900 cursor-not-allowed" : "bg-emerald-50 text-emerald-900 hover:bg-emerald-100",
                   !isSelected && isToday ? "ring-1 ring-zinc-900 ring-inset" : "",
                 ].join(" ")}
               >
                 <span className="text-[13px] leading-none">{c.label}</span>
-                {hasBooking && <span className={["mt-0.5 h-1 w-1 rounded-none", isSelected ? "bg-white" : isFullyBooked ? "bg-red-500" : "bg-zinc-900"].join(" ")} />}
-                {hasBooking && !isSelected && <span className="absolute -top-0.5 -right-0.5 text-[9px] leading-none bg-zinc-900 text-white px-1 py-0.5 min-w-[14px] text-center rounded-none">{count}</span>}
+                {!c.muted && (!c.disabled || isFullyBooked) && <span className={["mt-0.5 h-1 w-1 rounded-full", isSelected ? "bg-white" : hasBooking || isFullyBooked ? "bg-amber-500" : "bg-emerald-500"].join(" ")} />}
+                {hasBooking && !isSelected && <span className="absolute -top-1 -right-1 text-[9px] leading-none bg-amber-500 text-white px-1 py-0.5 min-w-[14px] text-center rounded-full">{count}</span>}
               </button>
             );
           })}
         </div>
       </div>
 
-      <div className="mx-4 border-t border-zinc-100 py-3 flex items-center gap-2">
+      <div className="mx-4 border-t border-zinc-100 py-3 flex flex-wrap items-center gap-2">
         {selectedDate ? (
           <>
             <span className="size-1.5 bg-zinc-900 shrink-0 rounded-none" />
-            <span className="text-xs text-zinc-700 truncate">
+            <span className="text-xs text-zinc-700">
               {selectedDate.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" })}
+            </span>
+            <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${selectedCount > 0 ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-800"}`}>
+              {selectedCount > 0 ? "Booked" : "Available"}
             </span>
             {selectedCount > 0 && <span className="text-xs text-zinc-500">· {selectedBookings.length ? `${selectedBookings.length} booking${selectedBookings.length > 1 ? "s" : ""} · ${selectedTotalGuests} guest${selectedTotalGuests > 1 ? "s" : ""}` : `${selectedCount} booked`}</span>}
             <button type="button" onClick={() => onChange("")} className="ml-auto text-xs font-medium text-zinc-400 hover:text-zinc-900 transition">
@@ -138,7 +145,7 @@ export function BookingCalendar({
         )}
       </div>
 
-      {selectedBookings.length > 0 && (
+      {selectedBookings.length > 0 && showBookingDetails && (
         <div className="mx-4 border-t border-zinc-100 py-3 space-y-2 max-h-32 overflow-auto">
           <p className="text-[11px] tracking-widest font-medium text-zinc-400">BOOKINGS ON THIS DATE</p>
           {selectedBookings.map((b) => (
@@ -147,6 +154,15 @@ export function BookingCalendar({
               <span className="text-[11px] text-zinc-500 shrink-0 ml-2">{b.status}</span>
             </div>
           ))}
+        </div>
+      )}
+
+      {selectedBookings.length > 0 && !showBookingDetails && (
+        <div className="mx-4 border-t border-zinc-100 py-3">
+          <p className="text-[11px] tracking-widest font-medium text-zinc-400">EXISTING BOOKINGS</p>
+          <p className="mt-1 text-xs text-zinc-600">
+            {selectedBookings.length} booking{selectedBookings.length === 1 ? "" : "s"} · {selectedTotalGuests} guest{selectedTotalGuests === 1 ? "" : "s"} already booked on this date
+          </p>
         </div>
       )}
 

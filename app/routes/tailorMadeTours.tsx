@@ -1,12 +1,13 @@
 import { Link, useNavigate } from "react-router";
-import { Box, Button, Checkbox, FormControl, InputLabel, ListItemText, MenuItem, Select, TextField, Typography } from "@mui/material";
-import { grey } from "@mui/material/colors";
+import { Checkbox, FormControl, InputLabel, ListItemText, MenuItem, Select } from "@mui/material";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Mail, MapPin, MessageCircle, Phone } from "lucide-react";
 import { FaLine, FaWhatsapp } from "react-icons/fa";
 import { bookingService } from "~/services/bookingService";
 import { tourService } from "~/services/tourService";
+import { BookingCalendar } from "~/components/BookingCalendar";
+import type { BookingModel } from "~/models/booking";
 import type { Route } from "./+types/tailorMadeTours";
 
 const PRIMARY_COLOR = "var(--primary-color)";
@@ -49,12 +50,16 @@ export default function TailorMadeTours() {
   const [submitting, setSubmitting] = useState(false);
   const [destinations, setDestinations] = useState<Array<{ name: string; image: string }>>([]);
   const [loadingDestinations, setLoadingDestinations] = useState(true);
+  const [bookedCounts, setBookedCounts] = useState<Record<string, number>>({});
+  const [bookingsByDate, setBookingsByDate] = useState<Record<string, BookingModel[]>>({});
   const [form, setForm] = useState({
-    name: "",
-    mobile: "",
+    firstName: "",
+    lastName: "",
+    contact: "",
     email: "",
-    travelDates: "",
+    date: "",
     groupSize: "",
+    hotel: "",
     destinations: [] as string[],
     interests: "",
   });
@@ -82,42 +87,47 @@ export default function TailorMadeTours() {
     return () => { active = false; };
   }, []);
 
-  const textFieldStyles = {
-    "& .MuiInputBase-input": { fontSize: "1rem", fontWeight: 500 },
-    "& .MuiInputLabel-root": { fontSize: "1rem", fontWeight: 500, color: grey[700] },
-    "& .MuiInput-underline:before": { borderBottomColor: grey[400] },
-    "& .MuiInput-underline:hover:not(.Mui-disabled):before": { borderBottomColor: PRIMARY_COLOR },
-    "& .MuiInput-underline:after": { borderBottomColor: PRIMARY_COLOR },
-  };
-  const contentFieldStyles = {
-    "& .MuiOutlinedInput-root": {
-      borderRadius: "4px",
-      fontSize: "1rem",
-      "& fieldset": { borderColor: grey[400] },
-      "&:hover fieldset": { borderColor: PRIMARY_COLOR },
-      "&.Mui-focused fieldset": { borderColor: PRIMARY_COLOR },
-    },
-    "& .MuiInputLabel-root": { fontSize: "1rem", fontWeight: 500, color: grey[700] },
-  };
+  useEffect(() => {
+    let active = true;
+    bookingService.getAllBookings().then((bookings) => {
+      if (!active) return;
+      const counts: Record<string, number> = {};
+      const byDate: Record<string, BookingModel[]> = {};
+      bookings.forEach((booking) => {
+        if (!booking.date) return;
+        const guests = Number(booking.people) || 1;
+        counts[booking.date] = (counts[booking.date] || 0) + guests;
+        (byDate[booking.date] ||= []).push(booking);
+      });
+      setBookedCounts(counts);
+      setBookingsByDate(byDate);
+    }).catch((error) => {
+      console.error("Could not load bookings for the calendar", error);
+    });
+    return () => { active = false; };
+  }, []);
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!form.date) {
+      toast.error("Please select a tour date");
+      return;
+    }
     setSubmitting(true);
     try {
-      const nameParts = form.name.trim().split(/\s+/);
       const booking = await bookingService.createBooking({
         tour: "tailor-made-tour",
         tourName: "Tailor-Made Tour",
         price: 0,
         totalPrice: 0,
         totalDepositPrice: 0,
-        firstName: nameParts[0] || "-",
-        lastName: nameParts.slice(1).join(" ") || "-",
+        firstName: form.firstName.trim(),
+        lastName: form.lastName.trim(),
         email: form.email.trim(),
-        contact: form.mobile.trim(),
-        date: form.travelDates.trim(),
+        contact: form.contact.trim(),
+        date: form.date,
         people: Number(form.groupSize),
-        hotel: "",
+        hotel: form.hotel.trim(),
         special: `Preferred destinations: ${form.destinations.length ? form.destinations.join(", ") : "Not selected"}\nInterests and trip ideas: ${form.interests.trim()}`,
         status: "wait",
         currency: "THB",
@@ -125,7 +135,7 @@ export default function TailorMadeTours() {
       try { await bookingService.sendLineNotify({ ...booking, id: booking.id } as any); } catch (error) { console.error("Tailor-made LINE notification failed", error); }
       try { await bookingService.sendEmailNotify({ ...booking, id: booking.id } as any); } catch (error) { console.error("Tailor-made email notification failed", error); }
       toast.success(`Your tour request has been sent. Reference: ${booking.id}`);
-      setForm({ name: "", mobile: "", email: "", travelDates: "", groupSize: "", destinations: [], interests: "" });
+      setForm({ firstName: "", lastName: "", contact: "", email: "", date: "", groupSize: "", hotel: "", destinations: [], interests: "" });
       navigate(`/tailor-made-checkout?id=${booking.id}`);
     } catch (error) {
       console.error("Tailor-made tour inquiry failed", error);
@@ -139,8 +149,8 @@ export default function TailorMadeTours() {
     <main className="min-h-screen bg-white text-slate-900">
       <section className="relative isolate min-h-[560px] overflow-hidden bg-slate-900">
         <img
-          src="/images/thailand3 (3).jpg"
-          alt="Travelers discovering Thailand"
+          src="/images/train (8).jpg"
+          alt="Travelers exploring a local Thai market with their guide"
           className="absolute inset-0 -z-20 h-full w-full object-cover"
         />
         <div className="absolute inset-0 -z-10 bg-gradient-to-r from-slate-950/85 via-slate-900/55 to-slate-900/10" />
@@ -252,33 +262,63 @@ export default function TailorMadeTours() {
             <a href="https://line.me/ti/p/Z-jqyT7THX" target="_blank" rel="noopener noreferrer" aria-label="LINE" className="rounded-full border border-slate-200 p-3 hover:bg-slate-50"><FaLine size={18} /></a>
             <a href="mailto:creativetourguru@hotmail.com" aria-label="Email" className="rounded-full border border-slate-200 p-3 hover:bg-slate-50"><Mail size={18} /></a>
           </div>
-          <img src="/images/thailand3 (3).jpg" alt="Explore Thailand with a custom itinerary" className="mt-3 max-h-64 w-full object-cover" />
+          <img src="/images/trips_market (3).jpg" alt="Travelers visiting Amphawa Floating Market" className="mt-3 max-h-64 w-full object-cover" />
         </div>
 
-        <div className="border border-slate-200 bg-white p-6 shadow-sm sm:p-9">
-          <Typography variant="h4" sx={{ fontSize: "26px", fontWeight: 700, mb: 1 }}>
-            Tailor-Made Tour Request
-          </Typography>
-          <Typography sx={{ color: grey[700], mb: 3 }}>
-            Let us know what you have in mind. We’ll help with the details.
-          </Typography>
-          <Box component="form" onSubmit={handleSubmit} sx={{ display: "flex", flexDirection: "column", gap: 2.5 }}>
-            <TextField name="name" label="NAME" variant="standard" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} fullWidth sx={textFieldStyles} required />
-            <TextField name="mobile" label="MOBILE / WHATSAPP" variant="standard" value={form.mobile} onChange={(e) => setForm({ ...form, mobile: e.target.value })} fullWidth sx={textFieldStyles} required />
-            <TextField name="email" label="EMAIL" type="email" variant="standard" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} fullWidth sx={textFieldStyles} required />
-            <div className="grid gap-5 sm:grid-cols-2">
-              <TextField name="travelDates" label="PREFERRED TRAVEL DATES" placeholder="Flexible? Let us know" variant="standard" value={form.travelDates} onChange={(e) => setForm({ ...form, travelDates: e.target.value })} fullWidth sx={textFieldStyles} required />
-              <TextField name="groupSize" label="NUMBER OF TRAVELERS" type="number" variant="standard" value={form.groupSize} onChange={(e) => setForm({ ...form, groupSize: e.target.value })} fullWidth sx={textFieldStyles} required slotProps={{ htmlInput: { min: 1 } }} />
+        <form onSubmit={handleSubmit} className="border border-slate-200 bg-white p-4 shadow-sm sm:p-6 space-y-6">
+          <h3 className="mb-4 text-3xl font-medium text-gray-800">Book Your Tailor-Made Tour</h3>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="flex flex-col">
+              <label className="mb-1 text-sm font-medium text-gray-700">First Name <span className="text-red-600">*</span></label>
+              <input name="firstName" value={form.firstName} onChange={(event) => setForm({ ...form, firstName: event.target.value })} className="input" required />
             </div>
+            <div className="flex flex-col">
+              <label className="mb-1 text-sm font-medium text-gray-700">Last Name <span className="text-red-600">*</span></label>
+              <input name="lastName" value={form.lastName} onChange={(event) => setForm({ ...form, lastName: event.target.value })} className="input" required />
+            </div>
+          </div>
+
+          <div className="flex flex-col">
+            <label className="mb-1 text-sm font-medium text-gray-700">Email <span className="text-red-600">*</span></label>
+            <input type="email" name="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} className="input" required />
+          </div>
+
+          <div className="flex flex-col">
+            <label className="mb-1 text-sm font-medium text-gray-700">Contact Number / WhatsApp / LINE <span className="text-red-600">*</span></label>
+            <input name="contact" value={form.contact} onChange={(event) => setForm({ ...form, contact: event.target.value })} className="input" required />
+          </div>
+
+          <div className="flex flex-col">
+            <label className="mb-1 text-sm font-medium text-gray-700">Tour Date <span className="text-red-600">*</span></label>
+            <BookingCalendar
+              value={form.date}
+              onChange={(date) => setForm((previous) => ({ ...previous, date }))}
+              required
+              bookedCounts={bookedCounts}
+              bookingsByDate={bookingsByDate}
+              showBookingDetails={false}
+            />
+            {!form.date && <span className="mt-1 text-xs text-gray-400">Please select a date</span>}
+          </div>
+
+          <div className="flex flex-col">
+            <label className="mb-1 text-sm font-medium text-gray-700">Number of Guests <span className="text-red-600">*</span></label>
+            <input type="number" min="1" name="groupSize" value={form.groupSize} onChange={(event) => setForm({ ...form, groupSize: event.target.value })} className="input" required />
+          </div>
+
+          <div className="flex flex-col">
+            <label className="mb-1 text-sm font-medium text-gray-700">Hotel for Pick-Up</label>
+            <input name="hotel" value={form.hotel} onChange={(event) => setForm({ ...form, hotel: event.target.value })} className="input" />
+          </div>
+
             <div>
-              <Typography sx={{ mb: 1, fontSize: "0.9rem", fontWeight: 500, color: grey[700] }}>
-                PLACES YOU WOULD LIKE TO VISIT
-              </Typography>
-              <Typography variant="caption" sx={{ display: "block", mb: 1.5, color: grey[600] }}>
+              <label className="mb-1 block text-sm font-medium text-gray-700">Places you would like to visit</label>
+              <span className="mb-1.5 block text-xs text-gray-500">
                 {loadingDestinations ? "Loading available places..." : destinations.length ? "Choose one or more places. You can also mention other ideas below." : "Places are temporarily unavailable. Please describe your preferred destinations below."}
-              </Typography>
+              </span>
               <FormControl variant="standard" fullWidth>
-                <InputLabel id="destinations-label" sx={{ color: grey[700] }}>SELECT PLACES</InputLabel>
+                <InputLabel id="destinations-label" sx={{ color: "#616161" }}>SELECT PLACES</InputLabel>
                 <Select
                   labelId="destinations-label"
                   multiple
@@ -308,12 +348,15 @@ export default function TailorMadeTours() {
                 </Select>
               </FormControl>
             </div>
-            <TextField name="interests" label="WHAT WOULD YOU LIKE TO EXPERIENCE?" variant="outlined" value={form.interests} onChange={(e) => setForm({ ...form, interests: e.target.value })} multiline rows={5} fullWidth sx={contentFieldStyles} required />
-            <Button type="submit" variant="contained" disabled={submitting} sx={{ mt: 1, bgcolor: PRIMARY_COLOR, border: `2px solid ${PRIMARY_COLOR}`, boxShadow: "none", color: "white", fontSize: "1rem", fontWeight: 600, borderRadius: 0, py: 1.5, "&:hover": { bgcolor: "white", borderColor: PRIMARY_COLOR, boxShadow: "none", color: PRIMARY_COLOR } }}>
-              {submitting ? "Sending request..." : "Send Tour Request"}
-            </Button>
-          </Box>
-        </div>
+          <div className="flex flex-col">
+            <label className="mb-1 text-sm font-medium text-gray-700">Special Request / What would you like to experience?</label>
+            <textarea name="interests" value={form.interests} onChange={(event) => setForm({ ...form, interests: event.target.value })} className="input min-h-32 resize-y" required />
+          </div>
+
+          <button type="submit" disabled={submitting} className="button w-full px-5 py-3 font-medium disabled:cursor-not-allowed disabled:opacity-50">
+            {submitting ? "Sending request..." : "Send Tour Request"}
+          </button>
+        </form>
       </section>
     </main>
   );
