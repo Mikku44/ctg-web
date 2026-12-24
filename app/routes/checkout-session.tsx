@@ -55,10 +55,12 @@ export default function CheckoutSession() {
 
     const triggerConfirmationEmail = async (booking: BookingModel) => {
       try {
-        await fetch("/api/send-email", {
+        const apiKey = import.meta.env.VITE_API_KEY;
+        const response = await fetch("/api/send-email", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
+            ...(apiKey ? { "x-api-key": apiKey } : {}),
           },
           body: JSON.stringify({
             to: booking.email,
@@ -67,8 +69,11 @@ export default function CheckoutSession() {
             html: createUserConfirmBooking(booking),
           }),
         });
+        if (!response.ok) {
+          console.error("Booking confirmation email failed", response.status, await response.text());
+        }
       } catch (error) {
-        console.error("Silent Email Failure:", error);
+        console.error("Booking confirmation email failed", error);
       }
     };
     

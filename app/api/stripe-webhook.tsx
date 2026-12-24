@@ -1,6 +1,29 @@
 import type { ActionFunctionArgs } from "react-router";
 import { stripe } from "~/lib/stripe/server";
 
+async function sendBookingConfirmation(booking: any) {
+  if (!booking?.email) throw new Error("Booking has no customer email");
+
+  const { createUserConfirmBooking } = await import("~/lib/templates/email");
+  const apiKey = process.env.API_KEY || process.env.INTERNAL_API_KEY || process.env.VITE_API_KEY;
+  const baseUrl = process.env.VITE_BASE_URL || process.env.BASE_URL;
+  if (!apiKey || !baseUrl) throw new Error("Email service is not configured");
+
+  const response = await fetch(`${baseUrl}/api/send-email`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-api-key": apiKey },
+    body: JSON.stringify({
+      to: booking.email,
+      cc: "creativetourguru@hotmail.com",
+      subject: `Booking Confirmed: ${booking.tourName} (${booking.id})`,
+      html: createUserConfirmBooking(booking),
+    }),
+  });
+  if (!response.ok) {
+    throw new Error(`Confirmation email failed (${response.status}): ${await response.text()}`);
+  }
+}
+
 export async function action({ request }: ActionFunctionArgs) {
   if (request.method !== "POST") {
     return new Response("Method not allowed", { status: 405 });
@@ -39,22 +62,11 @@ export async function action({ request }: ActionFunctionArgs) {
           } as any);
 
           try {
-            const { createUserConfirmBooking } = await import("~/lib/templates/email");
-            const { db } = await import("~/lib/firebase/config");
             const updated = await bookingService.getBooking(bookingId);
-            if (updated) {
-              const html = createUserConfirmBooking({ ...updated, tourName: updated.tourName || booking.tourName } as any);
-              const VALID_API_KEY = process.env.API_KEY || "uiouoilakjddaljsawfhalsdfhjakle";
-              const baseUrl = process.env.VITE_BASE_URL || process.env.BASE_URL;
-              if (baseUrl) {
-                await fetch(`${baseUrl}/api/send-email`, {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json", "x-api-key": VALID_API_KEY },
-                  body: JSON.stringify({ to: updated.email, cc: "creativetourguru@hotmail.com", subject: `Booking Confirmed: ${updated.tourName} (${updated.id})`, html }),
-                });
-              }
-            }
-          } catch {}
+            if (updated) await sendBookingConfirmation({ ...updated, tourName: updated.tourName || booking.tourName });
+          } catch (error) {
+            console.error("Stripe booking confirmation email failed", error);
+          }
         }
       }
     }
@@ -72,6 +84,12 @@ export async function action({ request }: ActionFunctionArgs) {
             paymentMethod: "invoice",
             paymentDate: new Date().toISOString(),
           } as any);
+          try {
+            const updated = await bookingService.getBooking(bookingId);
+            if (updated) await sendBookingConfirmation(updated);
+          } catch (error) {
+            console.error("Invoice booking confirmation email failed", error);
+          }
         }
       }
     }

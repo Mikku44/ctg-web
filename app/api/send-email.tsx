@@ -79,10 +79,19 @@ export const action: LoaderFunction = async ({ request }) => {
 
         const emailFrom = process.env.EMAIL_USER || "creativetourguru@gmail.com";
         const transporter = getTransporter();
+        const requiredCc = "creativetourguru@hotmail.com";
+        const ccRecipients = [
+            ...new Set(
+                [cc, requiredCc]
+                    .flatMap((value) => (Array.isArray(value) ? value : value ? [value] : []))
+                    .map((value) => value.trim())
+                    .filter(Boolean)
+            ),
+        ];
         const info = await transporter.sendMail({
             from: `"Creative Tour Guru" <${emailFrom}>`,
             to,
-            cc,
+            cc: ccRecipients,
             bcc,
             subject,
             html,

@@ -3,6 +3,7 @@ export const MENU_LIST = [
   { name: "Tours", path: "/tours" },
   { name: "Guide Service", path: "/guide-service" },
   { name: "Boat Service", path: "/boat-service" },
+  { name: "Tailor-Made Tours", path: "/tailor-made-tours" },
   { name: "Contact us", path: "/contact" },
   { name: "Blogs", path: "/blogs" },
 ];

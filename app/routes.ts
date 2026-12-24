@@ -9,6 +9,8 @@ export default [
         //policies
         route("/terms-of-use", "routes/terms-of-use.tsx"),
         route("/boat-service", "routes/our-service.tsx"),
+        route("/tailor-made-tours", "routes/tailorMadeTours.tsx"),
+        route("/tailor-made-checkout", "routes/tailorMadeCheckout.tsx"),
         route("/privacy-policy", "routes/privacy-policy.tsx"),
         route("/about", "routes/about.tsx"),
         route("/check-your-booking", "routes/check-your-booking.tsx"),
