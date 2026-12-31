@@ -1,76 +1,74 @@
 import type { BookingModel } from "~/models/booking";
 
-/**
- * Formal, Minimalist User Confirmation
- * Focus on structured hierarchy and utility
- */
-export function createUserConfirmBooking(booking: BookingModel) {
-  const brandColor = "#FF5733";
-  const textDark = "#1A1A1B";
-  const textMuted = "#666666";
-  const borderColor = "#EEEEEE";
+const site = "https://www.creativetourguruthailand.com";
+
+export function bookingLink(id?: string) {
+  return id ? `${site}/checkout?id=${encodeURIComponent(id)}` : `${site}/check-your-booking`;
+}
+
+function escapeText(value: unknown) {
+  return String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+}
+
+export function createUserConfirmBooking(booking: BookingModel, qrImage?: string) {
+  const link = bookingLink(booking.id);
+  const deposit = booking.totalDepositPrice && booking.totalDepositPrice > 0 ? booking.totalDepositPrice : 0;
+  const amount = (deposit || booking.totalPrice).toLocaleString("en-US", { maximumFractionDigits: 2 });
+  const name = [booking.firstName, booking.lastName].filter(Boolean).join(" ");
+  const label = "font-size:10px;line-height:16px;text-transform:uppercase;letter-spacing:1px;color:#63728b;font-weight:600";
+  const table = 'role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"';
+  const divider = `
+    <table ${table} style="border-collapse:collapse"><tr>
+      <td width="14" height="28" bgcolor="#dce8f7" style="border-radius:0 14px 14px 0"></td>
+      <td><div style="border-top:1px dashed #bcc9db;font-size:0;line-height:0">&nbsp;</div></td>
+      <td width="14" bgcolor="#dce8f7" style="border-radius:14px 0 0 14px"></td>
+    </tr></table>`;
+  const field = (title: string, value: unknown) => `
+    <div style="${label}">${title}</div>
+    <div style="font-size:15px;font-weight:600;line-height:21px;margin-top:3px">${escapeText(value || "—")}</div>`;
 
   return `
-<div style="background-color: #FFFFFF; padding: 40px 20px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: ${textDark}; line-height: 1.5;">
-  <div style="max-width: 560px; margin: 0 auto; border: 1px solid ${borderColor}; border-radius: 8px; overflow: hidden;">
-      <img src="https://www.creativetourguruthailand.com/logo/logo.png" style="width:120px;margin:auto;padding:20px;"></img>
-    <div style="padding: 40px 40px 20px;">
-      <p style="text-transform: uppercase; letter-spacing: 2px; font-size: 11px; font-weight: 700; color: ${brandColor}; margin: 0 0 12px 0;">Booking Confirmed</p>
-      <h1 style="font-size: 28px; font-weight: 600; margin: 0; letter-spacing: -0.5px;">Reservation for ${booking.tourName}</h1>
-    </div>
-
-    <div style="padding: 0 40px 40px;">
-      <p style="font-size: 15px; color: ${textMuted}; margin-bottom: 32px;">
-        Dear <span style="font-weight:700;">${booking.firstName} ${booking.lastName}</span>, your booking is confirmed. Please find your reservation details and check-in instructions below.
-      </p>
-
-      <div style="margin-bottom: 32px;">
-        <div style=" padding: 12px 0; border-bottom: 1px solid ${borderColor};">
-          <span style="font-size: 13px; color: ${textMuted};">Reference ID</span>
-          <div style="font-size: 13px; font-weight: 500;">#${booking.id}</div>
+  <div style="background-color:#dce8f7;background-image:linear-gradient(#b9dbef,#e5edf8 54%,#c4d7f1);padding:14px 12px 22px;font-family:Arial,Helvetica,sans-serif;color:#172440">
+    <div style="max-width:480px;margin:0 auto">
+      <img src="${site}/images/booking-flight.png" width="480" alt="" style="display:block;width:100%;height:auto;margin:0 auto">
+      <h1 style="text-align:center;color:#2847a1;font-size:31px;letter-spacing:-1px;line-height:32px;margin:8px 0 21px">Your journey is<br>confirmed!</h1>
+      <div style="background-color:#fff;border-radius:24px;overflow:hidden;overflow-wrap:anywhere;word-break:break-word">
+        <div style="padding:21px 6% 8px">
+          <table ${table}><tr>
+            <td width="40"><img src="${site}/logo/logo.png" width="32" alt="CTG" style="display:block"></td>
+            <td style="font-size:14px;line-height:17px;font-weight:bold">Creative Tour Guru<br><span style="color:#65738b;font-size:12px;font-weight:400">Thailand</span></td>
+            <td align="right" style="padding-left:6px"><div style="${label}">${deposit && deposit < booking.totalPrice ? "Deposit paid" : "Total paid"}</div>
+              <div style="font-size:19px;line-height:25px;font-weight:bold">${escapeText(booking.currency || "THB")} ${amount}</div>
+            </td>
+          </tr></table>
+          <div style="border-top:1px solid #e7ecf4;margin:18px 0"></div>
+          <div style="${label}">Tour</div>
+          <div style="font-size:21px;line-height:26px;font-weight:bold;margin:4px 0">${escapeText(booking.tourName || booking.tour || "Private tour")}</div>
+          ${booking.packageName ? `<div style="font-size:13px;line-height:19px;color:#526482">${escapeText(booking.packageName)}</div>` : ""}
         </div>
-        <div style=" padding: 12px 0; border-bottom: 1px solid ${borderColor};">
-          <span style="font-size: 13px; color: ${textMuted};">Date</span>
-          <div style="font-size: 13px; font-weight: 500;">${booking.date}</div>
+        ${divider}
+        <div style="padding:7px 6%">
+          ${field("Lead traveler", name)}
+          <table ${table} style="margin-top:18px;table-layout:fixed"><tr>
+            <td width="67%" valign="top">${field("Travel date", booking.date)}</td>
+            <td align="right" valign="top">${field("Travelers", booking.people)}</td>
+          </tr></table>
         </div>
-        <div style=" padding: 12px 0; border-bottom: 1px solid ${borderColor};">
-          <span style="font-size: 13px; color: ${textMuted};">Travelers</span>
-          <div style="font-size: 13px; font-weight: 500;">${booking.people} ${booking.people === 1 ? 'Person' : 'People'}</div>
-        </div>
-        <div style=" padding: 20px 0; border-bottom: 1px solid ${textDark};">
-          <span style="font-size: 14px; font-weight: 600;">Total Paid</span>
-          <div style="font-size: 18px; font-weight: 700;">${booking.currency || 'THB'} ${booking.totalPrice.toLocaleString()}</div>
+        ${divider}
+        <div style="padding:4px 14px 14px;text-align:center">
+          <div style="${label}">Booking reference</div>
+          <div style="font-size:16px;line-height:24px;font-weight:bold;letter-spacing:.6px">${escapeText(booking.id)}</div>
+          ${qrImage && booking.id ? `<a href="${link}"><img src="${escapeText(qrImage)}" width="132" height="132" alt="Scan to view booking" style="display:block;margin:4px auto 8px;border:0"></a>` : ""}
+          <a href="${link}" style="display:block;margin-top:10px;background-color:#304db2;border-radius:13px;color:#fff;font-size:16px;font-weight:600;line-height:21px;text-decoration:none;padding:15px">View booking</a>
         </div>
       </div>
-
-      <a href="https://www.creativetourguruthailand.com/check-your-booking" 
-         style="background-color: ${textDark}; color: #ffffff; padding: 14px 24px; text-decoration: none; border-radius: 4px; font-weight: 600; display: block; text-align: center; font-size: 14px; margin-bottom: 40px;">
-       Browse your booking
-      </a>
-
-      <div style="background-color: #F9F9F9; padding: 24px; border-radius: 4px;">
-        <h4 style="margin: 0 0 12px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.5px;">Support & Contact</h4>
-        <p style="font-size: 13px; color: ${textMuted}; margin: 0 0 16px;">Need to make changes or have questions? Contact our team via:</p>
-        
-        <table width="100%">
-          <tr>
-            <td>
-              <a href="https://line.me/ti/p/Z-jqyT7THX" style="color: #06C755; font-size: 13px; font-weight: 600; text-decoration: none;">LINE Official</a>
-            </td>
-            <td style="text-align: right;">
-              <a href="tel:+66615097533" style="color: ${textDark}; font-size: 13px; font-weight: 600; text-decoration: none;">+66 61 509 7533</a>
-            </td>
-          </tr>
-        </table>
+      <div style="text-align:center;padding-top:19px;font-size:13px;line-height:22px">
+        <a href="https://line.me/ti/p/Z-jqyT7THX" style="color:#234489">LINE Official</a>
+        &nbsp; · &nbsp; <a href="tel:+66615097533" style="color:#234489">+66 61 509 7533</a>
       </div>
     </div>
-
-    <div style="padding: 24px 40px; border-top: 1px solid ${borderColor}; text-align: center;">
-      <p style="margin: 0; font-size: 12px; color: #999;">Creative Tour Guru Thailand &copy; 2026</p>
-    </div>
-  </div>
-</div>
-`;
+  </div>`;
 }
 
 /**

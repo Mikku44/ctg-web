@@ -1,5 +1,7 @@
 
 import nodemailer from "nodemailer";
+import QRCode from "qrcode";
+import { bookingLink } from "~/lib/templates/email";
 import type { LoaderFunction } from "react-router";
 
 const VALID_API_KEY = process.env.API_KEY || process.env.INTERNAL_API_KEY || process.env.VITE_API_KEY;
@@ -29,6 +31,7 @@ const transporter = nodemailer.createTransport({
 */
 
 interface SendEmailRequest {
+    bookingQrId?: string;
     to: string;
     subject: string;
     html: string;
@@ -56,7 +59,7 @@ export const action: LoaderFunction = async ({ request }) => {
 
         // Parse request body
         const body = await request.json() as SendEmailRequest;
-        const { to, subject, html, cc, bcc } = body;
+        const { to, subject, html, cc, bcc, bookingQrId } = body;
 
         // Validate required fields
         if (!to || !subject || !html) {
@@ -88,7 +91,16 @@ export const action: LoaderFunction = async ({ request }) => {
                     .filter(Boolean)
             ),
         ];
+        const attachments = typeof bookingQrId === "string" && bookingQrId.length > 0 && bookingQrId.length <= 128
+            ? [{
+                filename: "booking.png",
+                cid: "booking-qr@creativetourguruthailand.com",
+                content: await QRCode.toBuffer(bookingLink(bookingQrId), { width: 396 }),
+                contentType: "image/png",
+            }]
+            : [];
         const info = await transporter.sendMail({
+            attachments,
             from: `"Creative Tour Guru" <${emailFrom}>`,
             to,
             cc: ccRecipients,

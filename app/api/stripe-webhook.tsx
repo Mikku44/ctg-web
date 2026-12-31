@@ -1,5 +1,6 @@
 import type { ActionFunctionArgs } from "react-router";
 import { stripe } from "~/lib/stripe/server";
+import { notifyPayment } from "~/lib/paymentLine.server";
 
 async function sendBookingConfirmation(booking: any) {
   if (!booking?.email) throw new Error("Booking has no customer email");
@@ -16,7 +17,8 @@ async function sendBookingConfirmation(booking: any) {
       to: booking.email,
       cc: "creativetourguru@hotmail.com",
       subject: `Booking Confirmed: ${booking.tourName} (${booking.id})`,
-      html: createUserConfirmBooking(booking),
+      bookingQrId: booking.id,
+      html: createUserConfirmBooking(booking, "cid:booking-qr@creativetourguruthailand.com"),
     }),
   });
   if (!response.ok) {
@@ -35,11 +37,9 @@ export async function action({ request }: ActionFunctionArgs) {
 
   let event: any;
   try {
-    if (webhookSecret && sig) {
-      event = stripe.webhooks.constructEvent(rawBody, sig, webhookSecret);
-    } else {
-      event = JSON.parse(rawBody);
-    }
+    if (!webhookSecret) return new Response("Webhook not configured", { status: 500 });
+    if (!sig) return new Response("Missing Stripe signature", { status: 400 });
+    event = stripe.webhooks.constructEvent(rawBody, sig, webhookSecret);
   } catch (err: any) {
     return new Response(`Webhook Error: ${err.message}`, { status: 400 });
   }
@@ -68,6 +68,10 @@ export async function action({ request }: ActionFunctionArgs) {
             console.error("Stripe booking confirmation email failed", error);
           }
         }
+        // The checkout return page may already have marked this booking paid.
+        if (booking && pi.currency === "thb" && pi.amount_received > 0) {
+          await notifyPayment(bookingId, booking, pi.amount_received, pi.id);
+        }
       }
     }
 
@@ -90,6 +94,9 @@ export async function action({ request }: ActionFunctionArgs) {
           } catch (error) {
             console.error("Invoice booking confirmation email failed", error);
           }
+        }
+        if (booking && inv.currency === "thb" && inv.amount_paid > 0) {
+          await notifyPayment(bookingId, booking, inv.amount_paid, inv.id);
         }
       }
     }

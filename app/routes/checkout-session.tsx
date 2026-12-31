@@ -66,7 +66,8 @@ export default function CheckoutSession() {
             to: booking.email,
             cc: "creativetourguru@hotmail.com",
             subject: `Booking Confirmed: ${booking.tourName} (${booking.id})`,
-            html: createUserConfirmBooking(booking),
+            bookingQrId: booking.id,
+            html: createUserConfirmBooking(booking, "cid:booking-qr@creativetourguruthailand.com"),
           }),
         });
         if (!response.ok) {
