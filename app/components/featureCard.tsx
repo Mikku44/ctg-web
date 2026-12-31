@@ -6,6 +6,7 @@ import { FaClock } from "react-icons/fa";
 
 
 export type TourCardProps = {
+  target?: "_self" | "_blank";
   id?: string,
   slug?: string,
   className?: string;
@@ -25,6 +26,7 @@ export type TourCardProps = {
 };
 
 export function TourCard({
+  target = "_blank",
   image,
   title,
   slug,
@@ -46,7 +48,7 @@ export function TourCard({
   
 
   return (
-    <Link to={`/tours/${slug}`} target="_blank" draggable="false" className={`group select-none cursor-potiner w-full bg-white h-fit
+    <Link to={`/tours/${slug}`} target={target} draggable="false" className={`group select-none cursor-potiner w-full bg-white h-fit
      overflow-hidden border border-zinc-200 group transition-all rounded-sm duration-300 ${className}`}>
 
       <div className="relative overflow-hidden">

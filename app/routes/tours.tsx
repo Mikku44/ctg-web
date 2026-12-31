@@ -1,19 +1,10 @@
-import { useEffect, useState } from "react";
 import Pagination from "@mui/material/Pagination";
 import Stack from "@mui/material/Stack";
-// import { tourList } from "~/const/app";
 import type { Route } from "./+types/tours";
 import { TourCard, type TourCardProps } from "~/components/featureCard";
 import { tourService } from "~/services/tourService";
 import { useLoaderData, type LoaderFunction } from "react-router";
-
-const filterItems = [
-    { label: "All destination", key: "" },
-    { label: "Popular", key: "popular" },
-    { label: "Adventure", key: "adventure" },
-    { label: "Culture", key: "culture" },
-    { label: "Relaxing", key: "relaxing" },
-];
+import { revalidateTourList, useTourPagination } from "~/lib/useTourPagination";
 
 export function meta({ }: Route.MetaArgs) {
     return [
@@ -36,35 +27,11 @@ export const loader: LoaderFunction = async () => {
     return Response.json(items);
 };
 
+export const shouldRevalidate = revalidateTourList;
+
 export default function Tours() {
-    const [filterOptions, setFilterOptions] = useState("");
     const tourList = useLoaderData<TourCardProps[]>();
-    const [page, setPage] = useState(1);
-
-
-    // useEffect(() => {
-    //     tourService.getAllForCard().then((items) => {
-    //         console.log("ITEMS : ", items)
-    //         setTours(items)
-    //     });
-    // }, []);
-
-    // pagination setup
-    const itemsPerPage = 8;
-    const totalPages = Math.ceil(tourList.length / itemsPerPage);
-    const filteredTours = filterOptions
-        ? tourList.filter((tour) => tour.title?.toLocaleLowerCase()?.includes(filterOptions))
-        : tourList;
-
-    const paginatedTours = filteredTours.slice(
-        (page - 1) * itemsPerPage,
-        page * itemsPerPage
-    );
-
-    const handlePageChange = (_event: React.ChangeEvent<unknown>, value: number) => {
-        setPage(value);
-        window.scrollTo({ top: 0, behavior: "smooth" });
-    };
+    const { page, totalPages, paginatedTours, handlePageChange } = useTourPagination(tourList);
 
     return (
         <section className="container-x mb-20">
@@ -75,31 +42,6 @@ export default function Tours() {
                         <h1 className="text-4xl font-semibold mt-5">Explore Tours Destination</h1>
                         <p className=" text-zinc-500">{tourList.length || 0} Tours found.</p>
                     </div>
-                    {/* <div className="md:max-w-[50vw] mx-auto text-center">
-                        <h2 className="text-lg text-zinc-500 mb-6">
-                            Navigate the city using authentic methods, such as tuk-tuks for
-                            exhilarating night tours, or long-tail boats to explore the quieter,
-                            less-traveled canals.
-                        </h2>
-                    </div> */}
-                    {/* Filter */}
-                    <div className="flex gap-2 items-center justify-center mt-10 mb-8 flex-wrap">
-                        {/* {filterItems.map((item) => (
-                            <div
-                                key={item.key}
-                                onClick={() => {
-                                    setFilterOptions(item.key);
-                                    setPage(1); // reset to page 1 when changing filter
-                                }}
-                                className={`rounded-full px-4 py-2 cursor-pointer duration-200 w-fit ${filterOptions === item.key
-                                        ? "bg-[var(--primary-color)] text-white"
-                                        : "bg-orange-50 text-[var(--primary-color)]"
-                                    }`}
-                            >
-                                {item.label}
-                            </div>
-                        ))} */}
-                    </div>
                 </section>
 
                 {/* Tour cards */}
@@ -109,6 +51,7 @@ export default function Tours() {
                             <TourCard
                                 key={tour.id}
                                 {...tour}
+                                target="_self"
                             />
                         ))}
                     </div>

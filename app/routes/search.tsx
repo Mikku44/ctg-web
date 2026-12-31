@@ -1,8 +1,9 @@
 import { useLoaderData, useSearchParams, type LoaderFunction } from "react-router";
-import { useState, useMemo } from "react";
+import { useMemo } from "react";
 import Pagination from "@mui/material/Pagination";
 import Stack from "@mui/material/Stack";
-import { tourList } from "~/const/app";
+import { createTourSearch } from "~/lib/tourSearch";
+import { revalidateTourList, useTourPagination } from "~/lib/useTourPagination";
 import type { Route } from "./+types/search";
 import { TourCard, type TourCardProps } from "~/components/featureCard";
 import { tourService } from "~/services/tourService";
@@ -23,37 +24,15 @@ export const loader: LoaderFunction = async () => {
     return Response.json({ tours });
 };
 
+export const shouldRevalidate = revalidateTourList;
+
 export default function Search() {
   const [searchParams] = useSearchParams();
-  const query = searchParams.get("query")?.toLowerCase() || "";
-  const [page, setPage] = useState(1);
-
-   const loader : any = useLoaderData<typeof loader>();
-   const tourList = loader.tours;
-
-  // ✅ Filter tours by query (title + description + category)
-  const filteredTours = useMemo(() => {
-    if (!query) return [];
-    return tourList.filter((tour : TourCardProps) =>
-      [tour.title, tour.description, tour.place_location,tour.tid,tour.tourType,tour.price,tour.itinerary?.join(",")]
-        .join(" ")
-        .toLowerCase()
-        .includes(query)
-    );
-  }, [query]);
-
-  // ✅ Pagination setup
-  const itemsPerPage = 8;
-  const totalPages = Math.ceil(filteredTours.length / itemsPerPage);
-  const paginatedTours = filteredTours.slice(
-    (page - 1) * itemsPerPage,
-    page * itemsPerPage
-  );
-
-  const handlePageChange = (_event: React.ChangeEvent<unknown>, value: number) => {
-    setPage(value);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  };
+  const query = searchParams.get("query")?.trim() || "";
+  const { tours } = useLoaderData<{ tours: TourCardProps[] }>();
+  const searchTours = useMemo(() => createTourSearch(tours), [tours]);
+  const filteredTours = useMemo(() => searchTours(query), [searchTours, query]);
+  const { page, totalPages, paginatedTours, handlePageChange } = useTourPagination(filteredTours);
 
   return (
     <section className="container-x mb-20">
@@ -79,6 +58,7 @@ export default function Search() {
               <TourCard
                 key={tour.id}
                 {...tour}
+                target="_self"
               />
             ))}
           </div>

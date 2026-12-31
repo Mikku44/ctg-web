@@ -244,7 +244,8 @@ export const tourService = {
 
       return {
         id: tour.id,
-        tid : tour.tid,
+        tid: tour.tid ?? "",
+        itinerary: tour.itinerary ?? [],
         slug: tour.slug,
         image: tour.featured_image || tour.images?.[0]?.image_url || "",
         title: tour.title,
